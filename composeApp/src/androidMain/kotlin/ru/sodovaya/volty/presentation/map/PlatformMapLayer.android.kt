@@ -4,6 +4,7 @@ import android.view.View
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
+import android.util.Log
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -45,6 +47,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -84,11 +87,14 @@ import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
+import ru.sodovaya.volty.data.navigation.offline.AndroidDefaultNetwork
+import ru.sodovaya.volty.data.navigation.offline.AndroidOfflineNetworkStatus
 import ru.sodovaya.volty.domain.location.RideLocationFix
 import ru.sodovaya.volty.domain.navigation.GeoCoordinate
 import ru.sodovaya.volty.domain.navigation.offline.OfflineMapPackKey
 import ru.sodovaya.volty.domain.navigation.offline.OfflineMapPackManager
 import ru.sodovaya.volty.domain.navigation.offline.OfflineMapPackState
+import ru.sodovaya.volty.domain.navigation.region.OfflineNetworkAvailability
 import ru.sodovaya.volty.presentation.nearby.ParticipantMarker
 import ru.sodovaya.volty.presentation.history.HistoryMapScene
 import ru.sodovaya.volty.presentation.history.HISTORY_MAP_LOW_ARGB
@@ -126,10 +132,21 @@ private const val HISTORY_POINTS_LAYER_ID = "volty-history-points-layer"
 private const val HISTORY_CURSOR_SOURCE_ID = "volty-history-cursor-source"
 private const val HISTORY_CURSOR_LAYER_ID = "volty-history-cursor-layer"
 private const val MAX_TRAIL_POINTS = 240
+private const val MAP_STYLE_LOG_TAG = "VoltyMapStyle"
 
 /** Keeps the native GL surface and its loaded style alive between tab changes. */
 private object MapViewCache {
     private val views = mutableMapOf<String, MapView>()
+    private data class BundledStyle(val remoteUrl: String, val style: Style)
+    private val bundledStyles = mutableMapOf<String, BundledStyle>()
+
+    fun matchesStyle(key: String, style: Style, url: String): Boolean =
+        style.uri == url || bundledStyles[key]?.let { it.remoteUrl == url && it.style === style } == true
+
+    fun rememberStyle(key: String, style: Style, url: String) {
+        if (style.uri == url) bundledStyles.remove(key)
+        else bundledStyles[key] = BundledStyle(url, style)
+    }
 
     fun obtain(key: String, context: Context, loadColor: Int): MapView = synchronized(this) {
         views[key] ?: run {
@@ -226,7 +243,8 @@ private fun AndroidMapLibreView(
     val styleThemer = remember(context) { MapThemeStyleApplier(context.applicationContext) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var styleReady by remember(cacheKey) { mutableStateOf(false) }
+    var loadedStyle by remember(cacheKey) { mutableStateOf<Style?>(null) }
+    val styleReady = loadedStyle != null
     var lastCameraRequest by remember(cacheKey) { mutableStateOf<MapCameraRequest?>(null) }
     var historyFitRendered by remember(historyCoverKey, darkTheme) {
         mutableStateOf(false)
@@ -240,7 +258,9 @@ private fun AndroidMapLibreView(
     val hazeState = rememberHazeState()
     val mapView = remember(context, cacheKey) { MapViewCache.obtain(cacheKey, context, palette.background) }
     val offlineMapPacks: OfflineMapPackManager = koinInject()
+    val network: AndroidOfflineNetworkStatus = koinInject()
     var mapLoadFinished by remember(mapView) { mutableStateOf(false) }
+    var mapRendering by remember(mapView) { mutableStateOf(false) }
 
     DisposableEffect(hazeState) {
         publishMapHazeState(hazeState)
@@ -258,63 +278,115 @@ private fun AndroidMapLibreView(
         }
     }
 
-    LaunchedEffect(map, darkTheme, offlineMapPacks) {
+    LaunchedEffect(map, darkTheme, offlineMapPacks, network) {
         val readyMap = map ?: return@LaunchedEffect
         val targetStyleUrl = MapRenderSourcePolicy.styleUrl(darkTheme)
-        val cachedStyle = readyMap.style?.takeIf { it.uri == targetStyleUrl && it.isFullyLoaded }
+        val proxyStyleUrl = MapRenderSourcePolicy.proxyStyleUrl(darkTheme)
+        fun online() = network.current() != OfflineNetworkAvailability.OFFLINE
+        val cachedStyle = readyMap.style?.takeIf { style ->
+            style.isFullyLoaded && if (style.uri == proxyStyleUrl) online()
+            else MapViewCache.matchesStyle(cacheKey, style, targetStyleUrl)
+        }
         fun readyPacks(packs: Map<OfflineMapPackKey, OfflineMapPackState>): Set<OfflineMapPackKey> =
             packs.filter { (key, state) ->
                 key.ofmStyleUrl == targetStyleUrl && state == OfflineMapPackState.Ready
             }.keys
 
         var knownReady = readyPacks(offlineMapPacks.states.value)
+        var initializeCamera = cachedStyle == null
+        var styleRequest: Job? = null
+        var usingProxy = cachedStyle?.uri == proxyStyleUrl
 
-        fun requestStyle(reload: Boolean) {
-            styleReady = false
+        fun needsRecovery(): Boolean = !mapLoadFinished || loadedStyle?.uri != targetStyleUrl
+
+        suspend fun loadStyle(builder: Style.Builder) {
+            loadedStyle = null
             mapLoadFinished = false
-            readyMap.setStyle(Style.Builder().fromUri(targetStyleUrl)) { style ->
-                if (style.uri != MapRenderSourcePolicy.styleUrl(latestDarkTheme.value)) return@setStyle
-                LegacyBuildingLayer.add(style)
-                configureStyle(style, darkTheme)
-                styleThemer.apply(style, latestPalette.value, darkTheme)
-                applyOverlayTheme(style, latestPalette.value)
-                if (!reload) {
-                    lastCameraRequest = null
-                    if (defaultRideMapCameraPolicy.appliesWithoutTarget) {
-                        readyMap.moveCamera(
-                            CameraUpdateFactory.newCameraPosition(
-                                CameraPosition.Builder(readyMap.cameraPosition)
-                                    .tilt(defaultRideMapCameraPolicy.tiltDegrees)
-                                    .build(),
-                            ),
-                        )
-                    }
+            val style = readyMap.awaitStyle(builder)
+            if (darkTheme != latestDarkTheme.value) return
+            LegacyBuildingLayer.add(style)
+            configureStyle(style, darkTheme)
+            styleThemer.apply(style, latestPalette.value, darkTheme)
+            applyOverlayTheme(style, latestPalette.value)
+            if (initializeCamera) {
+                initializeCamera = false
+                lastCameraRequest = null
+                if (defaultRideMapCameraPolicy.appliesWithoutTarget) {
+                    readyMap.moveCamera(
+                        CameraUpdateFactory.newCameraPosition(
+                            CameraPosition.Builder(readyMap.cameraPosition)
+                                .tilt(defaultRideMapCameraPolicy.tiltDegrees)
+                                .build(),
+                        ),
+                    )
                 }
-                styleReady = true
+            }
+            if (!usingProxy) MapViewCache.rememberStyle(cacheKey, style, targetStyleUrl)
+            loadedStyle = style
+        }
+
+        fun requestStyle() {
+            styleRequest?.cancel()
+            usingProxy = false
+            styleRequest = launch {
+                loadMapStyleWithFallback(
+                    remote = {
+                        loadStyle(Style.Builder().fromUri(targetStyleUrl))
+                        // A cached JSON can be ready while the initial online tiles still time out.
+                        if (mapRendering && online()) {
+                            snapshotFlow { mapLoadFinished || !mapRendering }.first { it }
+                        }
+                    },
+                    proxy = {
+                        if (!mapRendering || !online()) null
+                        else {
+                            usingProxy = true
+                            Log.i(MAP_STYLE_LOG_TAG, "Direct map timed out, retrying through Volty")
+                            loadStyle(Style.Builder().fromUri(proxyStyleUrl))
+                        }
+                    },
+                    bundled = {
+                        usingProxy = false
+                        Log.i(MAP_STYLE_LOG_TAG, "Map style timed out, using bundled style")
+                        loadStyle(styleThemer.bundledStyle(darkTheme))
+                    },
+                )
             }
         }
 
         if (cachedStyle == null) {
-            requestStyle(reload = false)
+            requestStyle()
         } else {
             styleThemer.apply(cachedStyle, latestPalette.value, darkTheme)
             applyOverlayTheme(cachedStyle, latestPalette.value)
-            styleReady = true
+            loadedStyle = cachedStyle
+        }
+
+        launch {
+            var previous: AndroidDefaultNetwork? = null
+            network.defaultNetworks.collect { current ->
+                val retry = current.becameUsableAfter(previous)
+                previous = current
+                if (usingProxy && current.availability == OfflineNetworkAvailability.OFFLINE) {
+                    // Downloads are keyed by the direct OFM URLs.
+                    Log.i(MAP_STYLE_LOG_TAG, "Default network lost, returning to direct OFM cache")
+                    requestStyle()
+                } else if (retry && needsRecovery()) {
+                    Log.i(MAP_STYLE_LOG_TAG, "Default network changed, retrying map style")
+                    requestStyle()
+                }
+            }
         }
 
         offlineMapPacks.states.map(::readyPacks).distinctUntilChanged().collect { ready ->
             val added = ready.any { it !in knownReady }
             knownReady = ready
-            // Keep the existing GL view and camera. Only replay a style request
-            // if it started before the cache was populated and never finished.
-            if (added && (!styleReady || !mapLoadFinished)) {
-                requestStyle(reload = true)
-            }
+            if (added && needsRecovery()) requestStyle()
         }
     }
 
-    LaunchedEffect(map, styleReady, palette) {
-        if (styleReady) map?.style?.let { style ->
+    LaunchedEffect(loadedStyle, palette) {
+        loadedStyle?.let { style ->
             styleThemer.apply(style, palette, darkTheme)
             applyOverlayTheme(style, palette)
         }
@@ -342,7 +414,9 @@ private fun AndroidMapLibreView(
                 mapView.visibility = View.VISIBLE
                 mapView.onStart()
                 started = true
+                mapRendering = true
             } else if (!wanted && started) {
+                mapRendering = false
                 mapView.onStop()
                 mapView.visibility = View.INVISIBLE
                 started = false
@@ -353,6 +427,7 @@ private fun AndroidMapLibreView(
         reconcile()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            mapRendering = false
             if (started) {
                 mapView.onStop()
                 mapView.visibility = View.INVISIBLE
@@ -403,7 +478,7 @@ private fun AndroidMapLibreView(
         onDispose { readyMap.removeOnMapClickListener(listener) }
     }
 
-    LaunchedEffect(map, styleReady, latestScene.value.cameraRequest, historyCoverKey, darkTheme) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.cameraRequest, historyCoverKey, darkTheme) {
         val readyMap = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         val request = latestScene.value.cameraRequest ?: return@LaunchedEffect
@@ -442,7 +517,7 @@ private fun AndroidMapLibreView(
         lastCameraRequest = request
     }
 
-    LaunchedEffect(map, styleReady, latestScene.value.history != null) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.history != null) {
         val readyMap = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         if (latestScene.value.history != null) {
@@ -518,7 +593,7 @@ private fun AndroidMapLibreView(
         }
     }
 
-    LaunchedEffect(map, styleReady, latestScene.value.routes, latestScene.value.destination, latestScene.value.history != null) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.routes, latestScene.value.destination, latestScene.value.history != null) {
         val readyMap = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         val current = latestScene.value
@@ -526,21 +601,21 @@ private fun AndroidMapLibreView(
         updateDestinationGeoJson(readyMap, if (current.history == null) current.destination else null)
     }
 
-    LaunchedEffect(map, styleReady, latestScene.value.participantMarkers, latestScene.value.history != null) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.participantMarkers, latestScene.value.history != null) {
         val readyMap = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         updateMarkerGeoJson(readyMap, if (latestScene.value.history == null) latestScene.value.participantMarkers else emptyList())
     }
 
-    LaunchedEffect(map, styleReady, latestScene.value.history?.segments) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.history?.segments) {
         val readyMap = map ?: return@LaunchedEffect
         if (styleReady) updateHistoryRouteGeoJson(readyMap, latestScene.value.history)
     }
-    LaunchedEffect(map, styleReady, latestScene.value.history?.coloring) {
+    LaunchedEffect(map, loadedStyle, latestScene.value.history?.coloring) {
         val readyMap = map ?: return@LaunchedEffect
         if (styleReady) updateHistoryColorGeoJson(readyMap, latestScene.value.history)
     }
-    LaunchedEffect(map, styleReady, latestScene.value.history?.startFix, latestScene.value.history?.endFix, latestScene.value.history?.gapFixes,
+    LaunchedEffect(map, loadedStyle, latestScene.value.history?.startFix, latestScene.value.history?.endFix, latestScene.value.history?.gapFixes,
         latestScene.value.history?.mediaFixes) {
         val readyMap = map ?: return@LaunchedEffect
         if (styleReady) updateHistoryAnchorsGeoJson(readyMap, latestScene.value.history)
@@ -652,6 +727,12 @@ private fun recenter(map: MapLibreMap, fix: RideLocationFix) {
             map.cameraPosition.zoom.coerceAtLeast(15.0),
         ),
     )
+}
+
+private suspend fun MapLibreMap.awaitStyle(builder: Style.Builder): Style = suspendCancellableCoroutine { continuation ->
+    setStyle(builder) { style ->
+        if (continuation.isActive) continuation.resume(style)
+    }
 }
 
 private suspend fun MapView.awaitFittedHistoryFrame(map: MapLibreMap, fit: () -> Boolean): Boolean = coroutineScope {

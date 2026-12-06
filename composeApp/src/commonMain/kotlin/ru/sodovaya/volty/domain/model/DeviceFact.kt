@@ -44,6 +44,10 @@ enum class DeviceFactKey {
     MODEL_NAME,
     SERIAL_NUMBER,
 
+    // Wheel attitude
+    PITCH_DEGREES,
+    ROLL_DEGREES,
+
     // Controllers (FarDriver)
     PHASE_C_CURRENT_A,
     VCU_CHARGE_PERCENT,

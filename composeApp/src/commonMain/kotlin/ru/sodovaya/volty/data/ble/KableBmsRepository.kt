@@ -4106,7 +4106,7 @@ class KableBmsRepository private constructor(
     private fun ProtocolKind.batteryBmsTypeOrNull(): BmsType? = when (this) {
         ProtocolKind.VESC, ProtocolKind.FARDRIVER, ProtocolKind.KELLY,
         ProtocolKind.NINEBOT, ProtocolKind.NINEBOT_LEGACY,
-        ProtocolKind.KINGSONG, ProtocolKind.INMOTION -> null
+        ProtocolKind.KINGSONG, ProtocolKind.INMOTION, ProtocolKind.SV_WHEEL -> null
         ProtocolKind.VETERAN -> BmsType.LEAPERKIM
         ProtocolKind.JK -> BmsType.JK_BMS
         ProtocolKind.JBD -> BmsType.JBD_BMS

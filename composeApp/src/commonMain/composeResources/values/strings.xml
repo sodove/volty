@@ -1193,6 +1193,8 @@
     <string name="history_metric_motor_temp">Motor temperature</string>
     <string name="history_metric_odometer">Odometer</string>
     <string name="history_metric_trip">Trip distance</string>
+    <string name="history_metric_pitch">Pitch</string>
+    <string name="history_metric_roll">Roll</string>
     <string name="history_metric_unknown">Unknown metric</string>
     <string name="history_group_movement">Movement</string>
     <string name="history_group_controller">Controllers</string>
@@ -1692,6 +1694,7 @@
     <string name="info_choice_pwm_alarm_quiet">silent</string>
     <string name="info_unit_volt_per_kmh">V per km/h</string>
     <string name="info_unit_ohm">Ohm</string>
+    <string name="info_unit_degree">°</string>
     <string name="nearby_delete_account">Delete account</string>
     <string name="nearby_delete_account_title">Delete account?</string>
     <string name="nearby_delete_account_removed">Your Volty account will be closed on the server: you will no longer be able to sign in, you are removed from all groups and servers, groups you own are deleted for everyone, and live location sharing stops.</string>

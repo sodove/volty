@@ -30,6 +30,7 @@ fun HistoryRecordingPanel(state: HistoryRecordingUiState, onStart: (HistoryRecor
             Text(stringResource(when {
                 observed.storageFailure -> Res.string.history_recording_storage_error
                 observed.manuallyStopped -> Res.string.history_recording_stopped
+                observed.ride == null && observed.linkConnected -> Res.string.history_recording_waiting_movement
                 observed.ride == null -> Res.string.history_recording_connect
                 !observed.linkConnected -> Res.string.history_recording_link_lost
                 else -> Res.string.history_recording_connected

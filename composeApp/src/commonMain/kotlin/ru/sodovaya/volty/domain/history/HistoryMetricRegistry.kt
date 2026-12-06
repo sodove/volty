@@ -1,6 +1,6 @@
 package ru.sodovaya.volty.domain.history
 
-enum class HistoryUnit { PERCENT, VOLT, AMP, WATT, CELSIUS, MILLIVOLT, KMH, ERPM, KM, WH, AH }
+enum class HistoryUnit { PERCENT, VOLT, AMP, WATT, CELSIUS, MILLIVOLT, KMH, ERPM, DEGREE, KM, WH, AH }
 enum class HistoryMetricGroup { MOVEMENT, CONTROLLER, BATTERY, CELL }
 data class HistoryMetricDescriptor(
     val id: String, val unit: HistoryUnit, val group: HistoryMetricGroup,
@@ -29,6 +29,8 @@ object HistoryMetricRegistry {
         HistoryMetricDescriptor("cell_delta_mv", HistoryUnit.MILLIVOLT, HistoryMetricGroup.CELL, batterySources),
         HistoryMetricDescriptor("cell_v", HistoryUnit.VOLT, HistoryMetricGroup.CELL, individualBattery, indexedByCell = true),
         HistoryMetricDescriptor("speed_kmh", HistoryUnit.KMH, HistoryMetricGroup.MOVEMENT, motionSources),
+        HistoryMetricDescriptor("pitch_deg", HistoryUnit.DEGREE, HistoryMetricGroup.CONTROLLER, setOf(HistorySourceKind.CONTROLLER)),
+        HistoryMetricDescriptor("roll_deg", HistoryUnit.DEGREE, HistoryMetricGroup.CONTROLLER, setOf(HistorySourceKind.CONTROLLER)),
         HistoryMetricDescriptor("duty_percent", HistoryUnit.PERCENT, HistoryMetricGroup.CONTROLLER, motionSources),
         HistoryMetricDescriptor("duty_estimated_percent", HistoryUnit.PERCENT, HistoryMetricGroup.CONTROLLER, motionSources),
         HistoryMetricDescriptor("motor_current_a", HistoryUnit.AMP, HistoryMetricGroup.CONTROLLER, motionCurrentSources),

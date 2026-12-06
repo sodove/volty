@@ -172,7 +172,7 @@ val AlertAvailability.isConfigurable: Boolean get() = this !is AlertAvailability
 internal val ControllerType.reportsDuty: Boolean
     get() = when (this) {
         ControllerType.VESC -> true
-        ControllerType.BEGODE -> true
+        ControllerType.BEGODE, ControllerType.SV_WHEEL -> true
         ControllerType.FARDRIVER -> false
         ControllerType.KELLY -> false
         ControllerType.NINEBOT -> false

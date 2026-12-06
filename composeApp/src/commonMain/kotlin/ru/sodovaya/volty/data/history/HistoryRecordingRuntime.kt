@@ -68,7 +68,7 @@ internal class HistoryRecordingRuntime(
                     val demand = HistoryRecordingGpsDemand({ controller.captureGpsRecording() }, setServiceEnabled,
                         { createLocationSession(scope, it) })
                     // clock.prepare already recovered interrupted rows, before writer construction.
-                    controller = RideRecordingController(writer, demand, newId, { 0 })
+                    controller = RideRecordingController(writer, demand, newId, { 0 }, automaticRideScope = scope)
                     val binding = Binding(controller,
                         HistoryTelemetryIngress(controller, clock::readTick, manageConnections = true),
                         demand.locationStates, writer.diagnostics)

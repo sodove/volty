@@ -412,6 +412,8 @@ internal fun loguiField(metricId: String, cellIndex: Int?): LoguiField {
         "cell_min_v" -> LoguiField("cell_min", "Cell Min", unit, 3)
         "cell_max_v" -> LoguiField("cell_max", "Cell Max", unit, 3)
         "cell_delta_mv" -> same("cell_delta", "Cell Delta")
+        "pitch_deg" -> same("Pitch")
+        "roll_deg" -> same("Roll")
         // logger.lisp:120: per-cell fields are `BMS_C%d` (1-based), V, 3 decimals.
         "cell_v" -> "BMS_C${(cellIndex ?: 0) + 1}".let { LoguiField(it, it, unit, 3) }
         else -> (if (cellIndex == null) metricId else "${metricId}_${cellIndex + 1}").let { same(it) }
@@ -422,12 +424,13 @@ internal fun loguiField(metricId: String, cellIndex: Int?): LoguiField {
 internal fun loguiUnit(unit: HistoryUnit): String = when (unit) {
     HistoryUnit.PERCENT -> "%"; HistoryUnit.VOLT -> "V"; HistoryUnit.AMP -> "A"; HistoryUnit.WATT -> "W"
     HistoryUnit.CELSIUS -> "degC"; HistoryUnit.MILLIVOLT -> "mV"; HistoryUnit.KMH -> "km/h"; HistoryUnit.ERPM -> ""
+    HistoryUnit.DEGREE -> "deg"
     HistoryUnit.KM -> "km"; HistoryUnit.WH -> "Wh"; HistoryUnit.AH -> "Ah"
 }
 
 internal fun loguiPrecision(unit: HistoryUnit): Int = when (unit) {
     HistoryUnit.VOLT, HistoryUnit.AMP, HistoryUnit.KMH, HistoryUnit.WH -> 2
-    HistoryUnit.PERCENT, HistoryUnit.CELSIUS -> 1
+    HistoryUnit.PERCENT, HistoryUnit.CELSIUS, HistoryUnit.DEGREE -> 1
     HistoryUnit.WATT, HistoryUnit.MILLIVOLT, HistoryUnit.ERPM -> 0
     HistoryUnit.KM, HistoryUnit.AH -> 3
 }

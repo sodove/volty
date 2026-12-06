@@ -10,7 +10,8 @@ enum class ControllerType(val label: String) {
     KINGSONG("KingSong"),
     INMOTION("InMotion"),
     VETERAN("Veteran / Leaperkim"),
-    NOSFET("Nosfet")
+    NOSFET("Nosfet"),
+    SV_WHEEL("SV Wheel (SmirnoV / Alexovik)")
 }
 
 data class MotorConfig(

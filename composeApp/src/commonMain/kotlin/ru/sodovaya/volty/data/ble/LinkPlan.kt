@@ -13,7 +13,7 @@ import ru.sodovaya.volty.domain.model.Pack
  */
 enum class ProtocolKind {
     JK, JBD, ANT, DALY, BEGODE, VESC, VESC_BMS, FARDRIVER, KELLY,
-    NINEBOT, NINEBOT_LEGACY, KINGSONG, INMOTION, VETERAN
+    NINEBOT, NINEBOT_LEGACY, KINGSONG, INMOTION, VETERAN, SV_WHEEL
 }
 
 fun BmsType.protocolKind(): ProtocolKind = when (this) {
@@ -37,6 +37,7 @@ fun ControllerType.protocolKind(): ProtocolKind = when (this) {
     ControllerType.INMOTION -> ProtocolKind.INMOTION
     ControllerType.VETERAN -> ProtocolKind.VETERAN
     ControllerType.NOSFET -> ProtocolKind.VETERAN
+    ControllerType.SV_WHEEL -> ProtocolKind.SV_WHEEL
 }
 
 /**
@@ -65,7 +66,7 @@ val ProtocolKind.hasCanBus: Boolean
         ProtocolKind.VESC -> true
         ProtocolKind.VESC_BMS, ProtocolKind.BEGODE, ProtocolKind.FARDRIVER, ProtocolKind.KELLY,
         ProtocolKind.NINEBOT, ProtocolKind.NINEBOT_LEGACY, ProtocolKind.KINGSONG,
-        ProtocolKind.INMOTION, ProtocolKind.VETERAN,
+        ProtocolKind.INMOTION, ProtocolKind.VETERAN, ProtocolKind.SV_WHEEL,
         ProtocolKind.JK, ProtocolKind.JBD, ProtocolKind.ANT, ProtocolKind.DALY -> false
     }
 
@@ -86,7 +87,7 @@ fun ProtocolKind.toBmsType(): BmsType = when (this) {
     ProtocolKind.VESC_BMS -> BmsType.VESC_BMS
     ProtocolKind.VESC, ProtocolKind.FARDRIVER, ProtocolKind.KELLY,
     ProtocolKind.NINEBOT, ProtocolKind.NINEBOT_LEGACY, ProtocolKind.KINGSONG,
-    ProtocolKind.INMOTION ->
+    ProtocolKind.INMOTION, ProtocolKind.SV_WHEEL ->
         error("$this is a controller kind — no BMS protocol (built in a later part)")
     ProtocolKind.VETERAN -> BmsType.LEAPERKIM
 }

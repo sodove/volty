@@ -4,6 +4,7 @@ import com.juul.kable.Peripheral
 import com.juul.kable.State
 import com.juul.kable.WriteType
 import com.juul.kable.characteristicOf
+import com.juul.kable.notify
 import com.juul.kable.write
 import com.juul.kable.writeWithoutResponse
 import ru.sodovaya.volty.data.bms.BmsProtocol
@@ -17,6 +18,7 @@ import ru.sodovaya.volty.domain.model.DeviceFact
 import ru.sodovaya.volty.data.bms.ProtocolDiagnosticValues
 import ru.sodovaya.volty.data.bms.diagnosticValues
 import ru.sodovaya.volty.data.bms.SerialPollSource
+import ru.sodovaya.volty.data.bms.SvWheelProtocol
 import ru.sodovaya.volty.data.bms.VescProtocol
 import ru.sodovaya.volty.domain.model.BmsData
 import ru.sodovaya.volty.domain.model.ConnectionState
@@ -247,7 +249,16 @@ internal class ConnectionSession(
             try {
                 // Wait for service discovery to complete before subscribing.
                 // peripheral.services is StateFlow<List<DiscoveredService>?> — null until discovered.
-                peripheral.services.filterNotNull().first()
+                val services = peripheral.services.filterNotNull().first()
+                val notificationEndpoint = if (protocol is SvWheelProtocol) {
+                    val candidates = services.filter { it.serviceUuid == notifyChar.serviceUuid }
+                        .flatMap { service -> service.characteristics.filter { it.properties.notify } }
+                    candidates.firstOrNull { it.characteristicUuid == notifyChar.characteristicUuid }
+                        ?: candidates.singleOrNull()
+                        ?: error("SV Wheel has no unambiguous Notify characteristic in FFE0")
+                } else {
+                    notifyChar
+                }
                 var sampleCount = 0
                 // Protocols cache their last decode, and this loop re-reads
                 // every pack on every notification — the gate turns that into
@@ -264,7 +275,7 @@ internal class ConnectionSession(
                 // has nothing to iterate and always reports not-alive.
                 val motionGate = MotionSampleGate((protocol as? MotionSource)?.controllerCount ?: 0)
                 peripheral.observe(
-                    notifyChar,
+                    notificationEndpoint,
                     // The handshake MUST go out only AFTER notifications are
                     // actually enabled (CCCD written). JK waits for replies in a
                     // separate job so this callback can return and deliver them.
@@ -492,7 +503,7 @@ internal class ConnectionSession(
 internal fun shouldWriteProtocolCommand(
     protocol: BmsProtocol,
     liveBegodeAdvertisement: Boolean
-): Boolean = !liveBegodeAdvertisement && protocol !is BegodeProtocol
+): Boolean = !liveBegodeAdvertisement && protocol !is BegodeProtocol && protocol !is SvWheelProtocol
 
 /**
  * The no-decode watchdog has a special case only for the direct VESC UART

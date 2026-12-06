@@ -157,7 +157,7 @@ class DecoderProtocolPlanTest {
                 }
                 controller()
             }
-            ProtocolKind.KELLY, ProtocolKind.FARDRIVER -> {
+            ProtocolKind.KELLY, ProtocolKind.FARDRIVER, ProtocolKind.SV_WHEEL -> {
                 controller()
                 if (deriveBattery) battery(0, TelemetryRole.DERIVED)
             }

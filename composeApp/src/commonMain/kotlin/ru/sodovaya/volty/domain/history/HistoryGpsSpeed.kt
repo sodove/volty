@@ -31,7 +31,7 @@ const val HISTORY_GPS_SPEED_MAX_ACCURACY_METERS = 50.0
 /** The stored label is not shown to the rider (the UI labels a GPS source by its kind); it is fixed text. */
 val historyGpsSpeedSource = HistorySource(HISTORY_GPS_SPEED_SOURCE_ID, HistorySourceKind.GPS, "GPS")
 
-private val historyMotionSourceKinds = setOf(HistorySourceKind.CONTROLLER, HistorySourceKind.VEHICLE_MOTION)
+internal val historyMotionSourceKinds = setOf(HistorySourceKind.CONTROLLER, HistorySourceKind.VEHICLE_MOTION)
 
 /** Whether a ride recorded with [sources] gets the GPS speed series: only when no source can report a speed. */
 fun historyRecordsGpsSpeed(sources: List<HistorySource>): Boolean =

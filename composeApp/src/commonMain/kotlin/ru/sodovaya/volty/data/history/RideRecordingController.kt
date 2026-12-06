@@ -5,9 +5,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,7 +18,11 @@ import ru.sodovaya.volty.domain.history.*
 data class HistoryRecordingFailure(val rideId: String, val failureType: String)
 
 fun interface HistoryRecordingDemand { suspend fun setEnabled(enabled: Boolean) }
-data class HistoryRecordingRuntimeState(val intent: RecordingIntent = RecordingIntent(), val demandFailure: String? = null)
+data class HistoryRecordingRuntimeState(
+    val intent: RecordingIntent = RecordingIntent(),
+    val demandFailure: String? = null,
+    val awaitingMovement: Boolean = false,
+)
 
 /** Immutable capability for one controller admission segment, captured at native receipt. */
 internal class CapturedHistoryRecording internal constructor(
@@ -39,10 +45,14 @@ class RideRecordingController(
     private val demand: HistoryRecordingDemand,
     private val newId: () -> String,
     private val recoverInterrupted: suspend () -> Int,
+    private val automaticRideScope: CoroutineScope? = null,
 ) {
     private data class Owner(val generation: Long, val intent: RecordingIntent, val sources: Set<String>,
         val last: HistoryTick, val gate: HistoryAdmissionGate = HistoryAdmissionGate(last),
-        val failure: MutableStateFlow<String?> = MutableStateFlow(null), val identity: Any = Any())
+        val failure: MutableStateFlow<String?> = MutableStateFlow(null), val identity: Any = Any(),
+        val prelude: AutomaticRidePrelude? = null) {
+        val needsGps: Boolean get() = prelude?.needsGps ?: true
+    }
     private val mutableState = MutableStateFlow(HistoryRecordingRuntimeState())
     val state: StateFlow<HistoryRecordingRuntimeState> = mutableState
     private val admission = MutableStateFlow<Owner?>(null)
@@ -72,7 +82,10 @@ class RideRecordingController(
                 // A failed durable finish still owns its writer/service obligation. Its
                 // intake is fenced; retrying GPS cannot reopen it or clear that failure.
                 if (owned != null && admission.value == null) return@withContext
-                requestDemand(owned != null)
+                val owner = owned
+                val start = owner?.prelude?.confirmedStart
+                if (owner != null && start != null) activatePending(owner, start)
+                else requestDemand(owner?.needsGps == true)
             }
         }
         currentCoroutineContext().ensureActive()
@@ -129,9 +142,15 @@ class RideRecordingController(
             if (!recovered) { recoverInterrupted(); recovered = true }
             val previous = mutableState.value.intent
             val proposed = recordingTransition(previous, input, sourcePlan, newId)
-            if (proposed.intent == previous && proposed.markers.isEmpty() && proposed.finish == null && proposed.begin == null) return@withContext
             val tick = input.tick()
             if (previous.ride?.let { historyAxisEpochMillis(it.started, tick) == null } == true) return@withContext
+            if (proposed.intent == previous && proposed.markers.isEmpty() && proposed.finish == null && proposed.begin == null) {
+                val owner = owned
+                if (input is RecordingInput.Start && owner?.prelude != null && previous.linkConnected &&
+                    previous.connectionGeneration == input.generation && previous.ride?.vehicleId == input.vehicleId)
+                    activatePending(owner, owner.prelude.confirmedStart ?: tick)
+                return@withContext
+            }
             fence()?.let { owned = it }
             // Admission is closed now, so no GPS can join the hold while it is settled.
             val held = heldGps.value; heldGps.value = emptyList()
@@ -142,13 +161,19 @@ class RideRecordingController(
             val transition = if (effective == input) proposed else recordingTransition(previous, effective, sourcePlan,
                 { checkNotNull(proposed.begin).id })
             transition.finish?.let { finished ->
-                val owner = checkNotNull(owned)
-                offerMarkers(owner, transition.finishedMarkers)
-                val status = if (writer.diagnostics.value.failure != null || owner.failure.value != null) HistoryRideStatus.INTERRUPTED else finished.status
-                writer.finish(owner.generation, checkNotNull(finished.ended), status, finished.id)
+                val candidate = checkNotNull(owned)
+                val start = candidate.prelude?.confirmedStart
+                val owner = if (start == null) candidate else materialize(candidate, start).also { owned = it }
+                if (owner.prelude == null) {
+                    offerMarkers(owner, transition.finishedMarkers)
+                    val status = if (writer.diagnostics.value.failure != null || owner.failure.value != null)
+                        HistoryRideStatus.INTERRUPTED else finished.status
+                    writer.finish(owner.generation, checkNotNull(finished.ended), status, finished.id)
+                }
                 owned = null
-                mutableState.value = mutableState.value.copy(intent = previous.copy(ride = null, linkConnected = false))
-                requestDemand(false)
+                mutableState.value = mutableState.value.copy(
+                    intent = previous.copy(ride = null, linkConnected = false), awaitingMovement = false)
+                if (candidate.needsGps) requestDemand(false)
             }
             transition.begin?.let { ride ->
                 check(nextGeneration < Long.MAX_VALUE) { "Recording generation exhausted" }
@@ -157,8 +182,11 @@ class RideRecordingController(
                 // (HistoryGpsSpeed.kt). Added here, after the plan comparison, so it never takes part in deciding
                 // whether a later registry is the same vehicle.
                 val recordedSources = historyRecordedSources(sourceSnapshot ?: emptyList())
-                writer.begin(generation, ride, recordedSources)
-                owned = Owner(generation, transition.intent, recordedSources.map { it.id }.toSet(), ride.started)
+                val prelude = if (input is RecordingInput.Connected && automaticRideScope != null)
+                    AutomaticRidePrelude(recordedSources) else null
+                if (prelude == null) writer.begin(generation, ride, recordedSources)
+                owned = Owner(generation, transition.intent, recordedSources.map { it.id }.toSet(),
+                    ride.started, prelude = prelude)
                 mutableTelemetryFailure.value = null
             }
             val owner = owned?.let {
@@ -168,10 +196,64 @@ class RideRecordingController(
             }
             if (owner != null) offerMarkers(owner, transition.markers)
             owned = owner
-            mutableState.value = mutableState.value.copy(intent = transition.intent)
+            mutableState.value = mutableState.value.copy(intent = transition.intent,
+                awaitingMovement = owner?.prelude != null)
             admission.value = owner
-            if (transition.begin != null) requestDemand(true)
+            if (transition.begin != null && owner?.needsGps == true) requestDemand(true)
         }
+    }
+
+    private suspend fun activatePending(candidate: Owner, start: HistoryTick) {
+        val fenced = fence() ?: return
+        val gate = HistoryAdmissionGate(fenced.last)
+        val blocked = fenced.gate.blockedSources(fenced.sources)
+        if (blocked.isNotEmpty()) gate.closeSources(blocked)
+        val reopened = fenced.copy(gate = gate)
+        val active = try {
+            materialize(reopened, start)
+        } catch (error: Exception) {
+            owned = reopened
+            admission.value = reopened
+            throw error
+        }
+        owned = active
+        admission.value = active
+        mutableState.value = mutableState.value.copy(intent = active.intent, awaitingMovement = false)
+        if (!candidate.needsGps) requestDemand(true)
+    }
+
+    private suspend fun materialize(owner: Owner, start: HistoryTick): Owner {
+        val prelude = checkNotNull(owner.prelude)
+        val ride = checkNotNull(owner.intent.ride).copy(started = start)
+        val replay = prelude.replay(ride)
+        writer.begin(owner.generation, ride, prelude.sources)
+        val active = owner.copy(intent = owner.intent.copy(ride = ride), prelude = null)
+        try {
+            if (writer.offer(active.generation, replay) != HistoryOffer.ACCEPTED)
+                recordTelemetryFailure(active, "AutomaticRideReplayRejected")
+        } catch (error: Exception) {
+            recordTelemetryFailure(active, error::class.simpleName ?: "AutomaticRideReplayFailure")
+        }
+        return active
+    }
+
+    private fun offer(owner: Owner, batch: HistoryBatch): HistoryOffer {
+        val prelude = owner.prelude ?: return writer.offer(owner.generation, batch)
+        if (prelude.offer(batch)) checkNotNull(automaticRideScope).launch {
+            controls.withLock {
+                val current = owned?.takeIf { it.prelude === prelude } ?: return@withLock
+                withContext(NonCancellable) {
+                    try {
+                        activatePending(current, checkNotNull(prelude.confirmedStart))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        recordTelemetryFailure(current, error::class.simpleName ?: "AutomaticRideStartFailure")
+                    }
+                }
+            }
+        }
+        return HistoryOffer.ACCEPTED
     }
 
     private fun settleHeldGps(owner: Owner, held: List<HistoryBatch>, keep: Boolean): Owner? {
@@ -179,7 +261,7 @@ class RideRecordingController(
         val own = held.filter { it.rideId == rideId }
         if (!keep || own.isEmpty()) return null
         own.forEach { batch ->
-            try { writer.offer(owner.generation, batch) }
+            try { offer(owner, batch) }
             catch (error: Exception) { recordTelemetryFailure(owner, "GpsOfferFailure") }
         }
         val latest = own.mapNotNull { it.gps.maxByOrNull { f -> f.tick.elapsedMillis }?.tick ?: it.markers.maxByOrNull { m -> m.tick.elapsedMillis }?.tick }
@@ -208,7 +290,7 @@ class RideRecordingController(
                 batch.buckets.isNotEmpty() || batch.samples.any { it.key.sourceId != sourceId || it.tick != tick }) {
                 recordTelemetryFailure(owner, "QueuedPayloadMismatch")
                 HistoryOffer.RETIRED
-            } else try { writer.offer(owner.generation, batch) }
+            } else try { offer(owner, batch) }
             catch (error: Exception) {
                 recordTelemetryFailure(owner, error::class.simpleName ?: "QueuedTelemetryFailure")
                 throw error
@@ -285,7 +367,7 @@ class RideRecordingController(
         if (sourceIds.isEmpty() && !owner.gate.reserve(latest)) return HistoryOffer.RETIRED
         // Earlier CAS-only reservation could be overtaken by finish before this send returned.
         try {
-            val result = writer.offer(owner.generation, batch)
+            val result = offer(owner, batch)
             // The writer's real bounded queue owns native delivery. Record its
             // rejection before releasing admission, so a concurrent Stop cannot
             // label a lossy ride completed merely because no exception escaped.
@@ -349,7 +431,7 @@ class RideRecordingController(
 
     private fun offerGpsBatch(owner: Owner, tick: HistoryTick, batch: HistoryBatch): HistoryOffer {
         if (!owner.gate.reserve(tick)) return HistoryOffer.RETIRED
-        try { return writer.offer(owner.generation, batch) }
+        try { return offer(owner, batch) }
         catch (error: Exception) {
             // The failure verdict must precede reservation release: a waiting stop owns finish.
             recordTelemetryFailure(owner, "GpsOfferFailure")
@@ -370,7 +452,7 @@ class RideRecordingController(
     }
 
     private fun offerMarkers(owner: Owner, markers: List<HistoryMarker>) {
-        if (markers.isNotEmpty()) writer.offer(owner.generation,
+        if (markers.isNotEmpty()) offer(owner,
             HistoryBatch(checkNotNull(owner.intent.ride).id, emptyList(), emptyList(), markers))
     }
 

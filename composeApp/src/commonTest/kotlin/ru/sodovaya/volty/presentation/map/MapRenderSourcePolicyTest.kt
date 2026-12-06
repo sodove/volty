@@ -33,6 +33,12 @@ class MapRenderSourcePolicyTest {
     }
 
     @Test
+    fun onlineProxyHasASeparateUrlForEachTheme() {
+        assertEquals("https://volty.sodove.ru/ofm/styles/bright", MapRenderSourcePolicy.proxyStyleUrl(darkTheme = false))
+        assertEquals("https://volty.sodove.ru/ofm/styles/dark", MapRenderSourcePolicy.proxyStyleUrl(darkTheme = true))
+    }
+
+    @Test
     fun buildings_are_appended_after_all_existing_ofm_layers_including_roads() {
         val existingLayers = listOf("background", "building", "highway-primary", "bridge-motorway", "place-city")
         val layerIds = existingLayers.toMutableList()

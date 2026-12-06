@@ -521,7 +521,8 @@ val androidModule = module {
             context = androidContext(),
         )
     }
-    single<OfflineNetworkStatus> { AndroidOfflineNetworkStatus(androidContext()) }
+    single { AndroidOfflineNetworkStatus(androidContext()) }
+    single<OfflineNetworkStatus> { get<AndroidOfflineNetworkStatus>() }
     single(named(OFFLINE_DOWNLOAD_SCOPE)) {
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

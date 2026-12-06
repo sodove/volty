@@ -10,6 +10,7 @@ import ru.sodovaya.volty.data.bms.KingSongProtocol
 import ru.sodovaya.volty.data.bms.MotionSource
 import ru.sodovaya.volty.data.bms.NinebotLegacyProtocol
 import ru.sodovaya.volty.data.bms.NinebotProtocol
+import ru.sodovaya.volty.data.bms.SvWheelProtocol
 import ru.sodovaya.volty.data.bms.VeteranProtocol
 import ru.sodovaya.volty.data.bms.VescGatewayProtocol
 import ru.sodovaya.volty.data.bms.VescProtocol
@@ -178,6 +179,15 @@ internal fun controllerProtocolPlan(
             add(DecoderSource(TelemetryOrigin.CONTROLLER, 0))
         },
         factory = { BegodeProtocol(cellCount = cellCount) },
+    )
+    ProtocolKind.SV_WHEEL -> DecoderProtocolPlan(
+        packCount = if (deriveBattery) 1 else 0,
+        controllerCount = 1,
+        sources = buildList {
+            add(DecoderSource(TelemetryOrigin.CONTROLLER, 0))
+            if (deriveBattery) add(DecoderSource(TelemetryOrigin.BATTERY, 0, TelemetryRole.DERIVED))
+        },
+        factory = { SvWheelProtocol(cellCount = cellCount, deriveBattery = deriveBattery) },
     )
     // Kelly's monitor packets carry controller telemetry over the same NUS
     // transport as a VESC, but the ETS wire protocol is its own decoder.

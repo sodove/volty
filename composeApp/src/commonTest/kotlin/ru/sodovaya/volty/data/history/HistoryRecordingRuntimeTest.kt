@@ -110,7 +110,7 @@ class HistoryRecordingRuntimeTest {
     // Retraction: KingSong formerly had no numeric history output. Its common
     // decoder now publishes fresh fields; GPS-only coverage uses an explicit
     // empty source plan in NativeHistoryGpsFallbackTest instead.
-    @Test fun savedControllerOnlyLinkStartsTimeAndLocationRecordingWithCommonTelemetry() = runTest {
+    @Test fun savedControllerOnlyLinkWaitsForMovementAndAllowsManualStart() = runTest {
         val f = Fixture(this); val repository = RuntimeHistoryRecordingRepository(f.runtime)
         val channel = kotlinx.coroutines.channels.Channel<Sample>(capacity = 4)
         val vehicle = Vehicle("kingsong", "KingSong", "wheel", emptyList(),
@@ -125,11 +125,105 @@ class HistoryRecordingRuntimeTest {
             assertTrue(capture.prepareForObservation())
 
             val status = repository.states.first()
-            assertNotNull(status.ride, "A saved controller-only wheel starts time and GPS recording")
+            assertNull(status.ride, "A connected but stationary wheel does not start a ride")
+            assertTrue(status.linkConnected)
+            assertTrue(status.canStart)
+            assertTrue(f.writer.begins.isEmpty())
+            assertTrue(f.service.isEmpty())
             assertFalse(status.telemetryLimited)
+            assertEquals(HistoryRecordingActionResult.Applied, assertNotNull(repository.captureControls(status)).start())
+            assertNotNull(repository.states.first().ride)
             assertEquals(listOf(true), f.service, "Location demand follows the real ride")
             assertFalse(status.storageFailure)
         } finally { f.runtime.close(); channel.close() }
+    }
+
+    @Test fun controllerPlusBatteryDoesNotSaveChargingOrAnIndoorNudge() = runTest {
+        val f = Fixture(this)
+        val binding = f.runtime.prepare()
+        val sources = listOf(HistorySource("controller", HistorySourceKind.CONTROLLER, "Wheel"),
+            HistorySource("battery", HistorySourceKind.BATTERY, "Pack"))
+        try {
+            val controller = binding.controller
+            controller.execute(RecordingInput.Connected("wheel", 1, f.clock.readTick()), sources)
+            for ((seconds, distance) in listOf(0.0, 0.002, 0.005, 0.005).withIndex()) {
+                f.elapsed = 100L + seconds * 1000
+                assertEquals(HistoryOffer.ACCEPTED, controller.offerTelemetry(1,
+                    HistoryBatch("ride", listOf(
+                        HistorySample(f.clock.readTick(), HistorySeriesKey("controller", "trip_distance_km"), distance),
+                        HistorySample(f.clock.readTick(), HistorySeriesKey("battery", "current_a"), 4.0),
+                    ), emptyList(), emptyList())))
+            }
+            runCurrent()
+            assertTrue(controller.state.value.awaitingMovement)
+            assertTrue(f.service.isEmpty())
+            controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 1))
+            assertTrue(f.writer.begins.isEmpty())
+            assertTrue(f.writer.finishes.isEmpty())
+        } finally { f.runtime.close() }
+    }
+
+    @Test fun controllerOpensRideWithoutGpsAndReplaysFromFirstMovingSample() = runTest {
+        val f = Fixture(this)
+        val binding = f.runtime.prepare()
+        val controller = binding.controller
+        try {
+            val source = HistorySource("wheel", HistorySourceKind.VEHICLE_MOTION, "Wheel")
+            controller.execute(RecordingInput.Connected("wheel", 1, f.clock.readTick()), listOf(source))
+            for (seconds in 0..6) {
+                f.elapsed = 61_000L + seconds * 1000L
+                val tick = f.clock.readTick()
+                val speed = if (seconds == 0) 0.0 else 24.0
+                val packet = HistoryBatch("ride", listOf(
+                    HistorySample(tick, HistorySeriesKey(source.id, "speed_kmh"), speed),
+                ), emptyList(), emptyList())
+                // Native ingress reserves the packet before handing it to the consumer.
+                val captured = assertNotNull(controller.captureTelemetryRecording())
+                val queued = assertNotNull(controller.reserveQueuedTelemetry(captured, tick, source.id))
+                assertEquals(HistoryOffer.ACCEPTED, queued.offer(packet))
+                runCurrent()
+                assertEquals(seconds == 6, f.writer.begins.isNotEmpty())
+            }
+            assertEquals(62_000L, controller.state.value.intent.ride?.started?.elapsedMillis)
+            assertFalse(controller.state.value.awaitingMovement)
+            assertEquals(List<Double?>(6) { 24.0 }, f.writer.values)
+            assertEquals(listOf(true), f.service)
+            controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 1))
+            assertEquals(listOf<String?>("ride"), f.writer.finishes)
+        } finally { f.runtime.close() }
+    }
+
+    @Test fun batteryOnlyConnectionsCanRepeatAllNightWithoutRecordingAndUseGpsOnDeparture() = runTest {
+        val f = Fixture(this)
+        val binding = f.runtime.prepare()
+        val controller = binding.controller
+        val sources = listOf(HistorySource("battery", HistorySourceKind.BATTERY, "Pack"))
+        try {
+            for (generation in 1L..4L) {
+                f.nextId = "ride-$generation"
+                f.elapsed = generation * 900_000
+                controller.execute(RecordingInput.Connected("bike", generation, f.clock.readTick()), sources)
+                assertEquals(HistoryOffer.ACCEPTED, controller.offerGps(f.nextId,
+                    HistoryGpsFix(f.clock.readTick(), 0.0, 0.0, 5.0, null, HistoryGpsProvider.GPS)))
+                if (generation < 4) {
+                    f.elapsed += 899_000
+                    controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), generation))
+                }
+            }
+            runCurrent()
+            assertTrue(f.writer.begins.isEmpty())
+            assertTrue(f.writer.finishes.isEmpty())
+            for (i in 1..5) {
+                f.elapsed += 1000
+                assertEquals(HistoryOffer.ACCEPTED, controller.offerGps("ride-4",
+                    HistoryGpsFix(f.clock.readTick(), 0.0, i * 0.00009, 5.0, null, HistoryGpsProvider.GPS)))
+                runCurrent()
+                if (!controller.state.value.awaitingMovement) break
+            }
+            assertEquals(listOf("ride-4"), f.writer.begins)
+            assertFalse(controller.state.value.awaitingMovement)
+            controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 4))
+        } finally { f.runtime.close() }
     }
     @Test fun capturedRecordingControlsCannotRetargetAReplacementPhysicalSelection() = runTest {
         val f = Fixture(this); val repository = RuntimeHistoryRecordingRepository(f.runtime)
@@ -275,7 +369,10 @@ class HistoryRecordingRuntimeTest {
         suspend fun start(binding: HistoryRecordingRuntime.Binding, channel: kotlinx.coroutines.channels.SendChannel<Sample>): SessionTelemetryCapture {
             binding.ingress.installNativePlan("bike", listOf(spec), vehicle) { true }
             return assertNotNull(binding.ingress.capture(Emitter(), "attempt", spec, vehicle,
-                SampleSessionOwnership { true }, channel)).also { assertTrue(it.prepareForObservation()) }
+                SampleSessionOwnership { true }, channel)).also {
+                assertTrue(it.prepareForObservation())
+                assertTrue(assertNotNull(binding.ingress.manualControls()).start())
+            }
         }
     }
 

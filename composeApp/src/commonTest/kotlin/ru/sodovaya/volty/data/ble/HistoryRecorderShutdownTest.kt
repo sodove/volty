@@ -201,7 +201,9 @@ class HistoryRecorderShutdownTest {
                 chemistry = Chemistry.LI_ION_NMC, createdAt = Instant.fromEpochSeconds(0))
             repo.installLinksForTest(vehicle, "AA", BmsType.ANT_BMS); repo.prepareInstalledHistoryForTest()
             assertTrue(assertNotNull(repo.historyTelemetryCaptureForTest(Protocol(), "AA", SampleSessionOwnership { true })).prepareForObservation())
-            val controller = assertNotNull(binding).controller
+            val recording = assertNotNull(binding)
+            assertTrue(assertNotNull(recording.ingress.manualControls()).start())
+            val controller = recording.controller
             val owner = assertNotNull(controller.captureTelemetryRecording()); val source = writer.sources.physical().single()
             val tick = HistoryTick(100, 10, 1)
             val queued = assertNotNull(controller.reserveQueuedTelemetry(owner, tick, source.id))

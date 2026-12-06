@@ -9,14 +9,20 @@ import org.maplibre.android.style.layers.PropertyFactory.*
 
 /** Authoring values stay immutable, so recoloring never accumulates tone/rounding drift. */
 internal class MapThemeStyleApplier(context: Context) {
-    private val templates = listOf(false, true).associateWith { dark ->
+    private val styleJson = listOf(false, true).associateWith { dark ->
         val name = if (dark) "dark" else "bright"
-        val json = context.assets.open("offline-map-styles/openfreemap-$name.json").bufferedReader().use { it.readText() }
+        context.assets.open("offline-map-styles/openfreemap-$name.json").bufferedReader().use { it.readText() }
+    }
+    private val templates = styleJson.mapValues { (_, json) ->
         Json.parseToJsonElement(json).jsonObject.getValue("layers").jsonArray.associate { element ->
             val layer = element.jsonObject
             layer.getValue("id").jsonPrimitive.content to layer
         }
     }
+
+    fun bundledStyle(dark: Boolean): Style.Builder = Style.Builder().fromJson(
+        styleJson.getValue(dark).replace("__TILEJSON_DOMAIN__", "tiles.openfreemap.org"),
+    )
 
     fun apply(style: Style, palette: MapThemePalette, dark: Boolean) {
         for ((id, template) in templates.getValue(dark)) {

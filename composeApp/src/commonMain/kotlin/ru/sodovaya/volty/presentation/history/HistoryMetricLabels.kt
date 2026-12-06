@@ -25,6 +25,8 @@ internal fun historyMetricText() = HistoryMetricText(
         "cell_delta_mv" to stringResource(Res.string.history_metric_cell_delta),
         "cell_v" to stringResource(Res.string.history_metric_cell),
         "speed_kmh" to stringResource(Res.string.history_metric_speed),
+        "pitch_deg" to stringResource(Res.string.history_metric_pitch),
+        "roll_deg" to stringResource(Res.string.history_metric_roll),
         HISTORY_GPS_SPEED_METRIC to stringResource(Res.string.history_metric_gps_speed),
         "duty_percent" to stringResource(Res.string.history_metric_duty),
         "duty_estimated_percent" to stringResource(Res.string.history_metric_duty_estimated),

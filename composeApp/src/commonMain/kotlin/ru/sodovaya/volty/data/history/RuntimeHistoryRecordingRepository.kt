@@ -17,21 +17,24 @@ internal class RuntimeHistoryRecordingRepository(private val runtime: HistoryRec
             if (runtime.status.value.binding !== binding || runtime.status.value.closing) HistoryRecordingStatus()
             else {
                 val intent = recording.intent
+                val ride = intent.ride.takeUnless { recording.awaitingMovement }
                 val controls = binding.ingress.manualControls()
                 val active = binding.controller.captureGpsRecording()
                 val sameGpsOwner = active != null && location != null && active.rideId == location.recording.rideId &&
                     active.generation == location.recording.generation && active.identity === location.recording.identity
                 val route = when {
-                    location == null -> if (intent.ride == null) HistoryRecordingRouteStatus.IDLE else HistoryRecordingRouteStatus.UNAVAILABLE
-                    !sameGpsOwner || !location.state.wanted || intent.ride == null -> HistoryRecordingRouteStatus.STOPPING
+                    recording.awaitingMovement -> HistoryRecordingRouteStatus.IDLE
+                    location == null -> if (ride == null) HistoryRecordingRouteStatus.IDLE else HistoryRecordingRouteStatus.UNAVAILABLE
+                    !sameGpsOwner || !location.state.wanted || ride == null -> HistoryRecordingRouteStatus.STOPPING
                     location.state.failure != null -> HistoryRecordingRouteStatus.UNAVAILABLE
                     location.state.capturing -> HistoryRecordingRouteStatus.RECORDING
                     else -> HistoryRecordingRouteStatus.STARTING
                 }
-                HistoryRecordingStatus(available = true, ride = intent.ride, linkConnected = intent.linkConnected,
+                HistoryRecordingStatus(available = true, ride = ride, linkConnected = intent.linkConnected,
                     manuallyStopped = intent.manuallyStopped,
-                    canStart = controls != null && intent.manuallyStopped && intent.ride == null,
-                    canStop = controls != null && intent.ride != null, route = route,
+                    canStart = controls != null && ride == null &&
+                        (intent.manuallyStopped || recording.awaitingMovement && intent.linkConnected),
+                    canStop = controls != null && ride != null, route = route,
                     storageFailure = writer.failure != null || writer.closed,
                     controlTarget = controls?.let { HistoryRecordingControlTarget(this, binding, it.identity, wrap(binding, it)) },
                     telemetryLimited = controls?.telemetryLimited ?: false)

@@ -224,6 +224,8 @@ fun DeviceFactKey.stringRes(): StringResource = when (this) {
         DeviceFactKey.BMS_DECLARED_TEMP_SENSORS -> Res.string.info_fact_bms_declared_temp_sensors
         DeviceFactKey.MODEL_NAME -> Res.string.info_fact_model_name
         DeviceFactKey.SERIAL_NUMBER -> Res.string.info_fact_serial_number
+        DeviceFactKey.PITCH_DEGREES -> Res.string.history_metric_pitch
+        DeviceFactKey.ROLL_DEGREES -> Res.string.history_metric_roll
         DeviceFactKey.PHASE_C_CURRENT_A -> Res.string.info_fact_phase_c_current_a
         DeviceFactKey.VCU_CHARGE_PERCENT -> Res.string.info_fact_vcu_charge_percent
 }
@@ -252,6 +254,7 @@ fun InfoUnit.stringRes(system: UnitSystem): StringResource {
         InfoUnit.AMP_HOUR -> Res.string.history_unit_ah
         InfoUnit.WATT_HOUR -> Res.string.history_unit_wh
         InfoUnit.MILLIOHM -> Res.string.info_unit_milliohm
+        InfoUnit.DEGREE -> Res.string.info_unit_degree
         InfoUnit.CELSIUS -> Res.string.unit_celsius
         InfoUnit.PERCENT -> Res.string.unit_percent
         InfoUnit.HERTZ -> Res.string.info_unit_hertz

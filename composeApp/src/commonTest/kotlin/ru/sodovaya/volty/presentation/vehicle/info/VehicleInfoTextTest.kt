@@ -37,6 +37,11 @@ class VehicleInfoTextTest {
     }
 
     @Test
+    fun degree_device_fact_keeps_its_symbol_unit() {
+        assertEquals(InfoUnit.DEGREE, factUnit("°"))
+    }
+
+    @Test
     fun the_two_forms_of_the_live_pwm_fact_are_labelled_apart() {
         val raw = factLabelRes(DeviceFactKey.LIVE_PWM_RAW, null).key
         val percent = factLabelRes(DeviceFactKey.LIVE_PWM_RAW, 1).key

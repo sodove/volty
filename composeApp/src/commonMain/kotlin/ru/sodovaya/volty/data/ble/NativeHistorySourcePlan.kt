@@ -50,9 +50,13 @@ private fun nativeHistorySourcesForLink(spec: LinkSpec, vehicle: Vehicle?, singl
         require(it != null && it.canId == null && it.address.equals(spec.address, ignoreCase = true) && it.controllerType.protocolKind() == spec.protocolKind)
     }
     val motor = nativeLinkController(spec, profile)?.motor ?: MotorConfig()
+    val cells = when (spec.protocolKind) {
+        ProtocolKind.BEGODE -> nativeLinkCellCount(spec, profile)
+        ProtocolKind.SV_WHEEL -> svWheelCellCount(spec, profile)
+        else -> null
+    }
     val calibration = encodeIdentity(listOf(motor.polePairs.toString(), motor.wheelDiameterMm.toString(),
-        motor.gearRatio.toRawBits().toString(),
-        if (spec.protocolKind == ProtocolKind.BEGODE) nativeLinkCellCount(spec, profile)?.toString().orEmpty() else ""))
+        motor.gearRatio.toRawBits().toString(), cells?.toString().orEmpty()))
     val result = linkedMapOf<HistoryTelemetrySource, HistorySource>()
     val physicalAlias = packs.singleOrNull()?.aliasGroup
     fun add(origin: TelemetryOrigin, local: Int, label: String,

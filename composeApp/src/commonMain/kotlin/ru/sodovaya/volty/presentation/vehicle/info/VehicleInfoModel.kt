@@ -85,7 +85,7 @@ data class InfoRow(
  * word from that system. [KILOMETER] and [KMH] are fixed metric units (a protocol's own device facts).
  */
 enum class InfoUnit {
-    VOLT, MILLIVOLT, AMP, WATT, AMP_HOUR, WATT_HOUR, MILLIOHM, CELSIUS, PERCENT, HERTZ,
+    VOLT, MILLIVOLT, AMP, WATT, AMP_HOUR, WATT_HOUR, MILLIOHM, DEGREE, CELSIUS, PERCENT, HERTZ,
     SPEED, DISTANCE, CONSUMPTION, KILOMETER, KMH,
     /** The PWM model's k. */
     VOLT_PER_KMH,
@@ -97,6 +97,7 @@ internal fun factUnit(symbol: String?): InfoUnit? = when (symbol) {
     "V" -> InfoUnit.VOLT
     "A" -> InfoUnit.AMP
     "%" -> InfoUnit.PERCENT
+    "°" -> InfoUnit.DEGREE
     "°C" -> InfoUnit.CELSIUS
     "km" -> InfoUnit.KILOMETER
     "km/h" -> InfoUnit.KMH

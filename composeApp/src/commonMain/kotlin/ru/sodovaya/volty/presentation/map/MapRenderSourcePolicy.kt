@@ -2,10 +2,13 @@ package ru.sodovaya.volty.presentation.map
 
 import ru.sodovaya.volty.domain.navigation.offline.OfflineMapStyleVariant
 
-/** Native MapLibre packs cache these same URLs; location and connectivity never select a style. */
+/** The canonical OFM URL also identifies the native offline pack for this theme. */
 object MapRenderSourcePolicy {
     fun styleUrl(darkTheme: Boolean): String =
         OfflineMapStyleVariant.forTheme(darkTheme).ofmStyleUrl
+
+    internal fun proxyStyleUrl(darkTheme: Boolean): String =
+        "https://volty.sodove.ru/ofm/styles/" + OfflineMapStyleVariant.forTheme(darkTheme).name.lowercase()
 }
 
 internal data class LegacyBuildingLayerDefinition(

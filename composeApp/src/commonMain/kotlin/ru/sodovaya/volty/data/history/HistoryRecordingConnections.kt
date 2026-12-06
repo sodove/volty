@@ -77,7 +77,7 @@ internal class HistoryRecordingConnections(
             .also { current.attempts[linkId] = it }.capability
     }
 
-    /** Call from preparation, before native observation starts. Return follows durable begin ACK. */
+    /** Prepare recording admission before native observation starts. */
     suspend fun ready(attempt: Attempt): Boolean = control {
         val current = selected ?: return@control false
         val link = current.attempts.values.firstOrNull { it.capability === attempt } ?: return@control false

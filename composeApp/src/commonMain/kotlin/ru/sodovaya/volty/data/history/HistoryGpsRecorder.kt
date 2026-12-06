@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
@@ -32,8 +33,8 @@ internal class HistoryGpsRecorder(
     init { require(maxAgeMillis in 0 until Long.MAX_VALUE) }
 
     private val job = scope.launch {
-        // BLE loss/reconnect changes intent, not the GPS recording lifetime.
-        controller.state.map { it.intent.ride }.distinctUntilChanged().collectLatest { ride ->
+        // Keep the fix cursor across BLE gaps and when a pending ride commits with a later start.
+        controller.state.map { it.intent.ride }.distinctUntilChangedBy { it?.id }.collectLatest { ride ->
             if (ride == null) return@collectLatest
             var lastFix: HistoryGpsFix? = null
             var gap: HistoryTick? = null

@@ -54,7 +54,7 @@ fun pickedControllerVehicle(
         createdAt = createdAt,
         motor = motor
     )
-    ControllerType.VESC, ControllerType.FARDRIVER, ControllerType.KELLY,
+    ControllerType.VESC, ControllerType.FARDRIVER, ControllerType.KELLY, ControllerType.SV_WHEEL,
     ControllerType.NINEBOT, ControllerType.NINEBOT_LEGACY,
     ControllerType.KINGSONG, ControllerType.INMOTION -> controllerVehicle(
         id = id,

@@ -10,6 +10,14 @@ internal fun nativeLinkController(spec: LinkSpec, vehicle: Vehicle?): Controller
 internal fun nativeLinkCellCount(spec: LinkSpec, vehicle: Vehicle?): Int? =
     spec.ownedPacks.firstOrNull()?.globalIndex?.let { index -> vehicle?.packs?.firstOrNull { it.index == index }?.cellCount }
 
+/** SV reports voltage normalized to 16S. Only a configured count can undo that scaling. */
+internal fun svWheelCellCount(spec: LinkSpec, vehicle: Vehicle?): Int? {
+    val controller = nativeLinkController(spec, vehicle)
+    val controllerBattery = controller?.providesDerivedBattery == true || vehicle?.packs.isNullOrEmpty()
+    return controller?.derivedCellCount?.takeIf { controllerBattery && it > 0 }
+        ?: vehicle?.packs?.singleOrNull()?.cellCount?.takeIf { it > 0 }
+}
+
 /** Resolve once without constructing a decoder just to discover its topology.
  * The no-packs fallback is deliberately OR, not elvis: a controller-only saved
  * vehicle still needs its virtual pack even when its explicit flag is false.
@@ -23,7 +31,8 @@ internal fun nativeDecoderPlan(spec: LinkSpec, vehicle: Vehicle?): DecoderProtoc
         motor = controller?.motor ?: MotorConfig(),
         link = spec,
         motorFor = { index -> vehicle?.controllers?.firstOrNull { it.index == index }?.motor ?: MotorConfig() },
-        cellCount = nativeLinkCellCount(spec, vehicle),
+        cellCount = if (spec.protocolKind == ProtocolKind.SV_WHEEL) svWheelCellCount(spec, vehicle)
+            else nativeLinkCellCount(spec, vehicle),
     ) ?: batteryDecoderPlan(spec.protocolKind.toBmsType())
 }
 

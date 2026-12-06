@@ -134,11 +134,13 @@ internal fun SummaryCell(title: String, value: HistorySummaryValue, unit: Histor
             if (abs(it) >= 1e9) it.toString() else formatFixed(it.toFloat(), when (unit) {
                 HistoryUnit.VOLT -> 2
                 HistoryUnit.PERCENT, HistoryUnit.WATT, HistoryUnit.ERPM, HistoryUnit.MILLIVOLT -> 0
+                HistoryUnit.DEGREE -> 1
                 else -> 1
             })
         }
         val qualifier = if (value.quality == SummaryQuality.PARTIAL) "≈ " else ""
-        Text(if (number == null) "—" else "$qualifier$number ${historyUnitText(unit)}", style = MaterialTheme.typography.titleMedium)
+        val separator = if (unit == HistoryUnit.DEGREE) "" else " "
+        Text(if (number == null) "—" else "$qualifier$number$separator${historyUnitText(unit)}", style = MaterialTheme.typography.titleMedium)
         if (value.quality != SummaryQuality.EXACT) Text(stringResource(if (value.quality == SummaryQuality.PARTIAL)
             Res.string.history_summary_partial else Res.string.history_summary_unavailable),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -158,5 +160,6 @@ internal fun historyUnitText(unit: HistoryUnit?): String = when (unit) {
     HistoryUnit.KM -> stringResource(Res.string.history_unit_km)
     HistoryUnit.WH -> stringResource(Res.string.history_unit_wh)
     HistoryUnit.AH -> stringResource(Res.string.history_unit_ah)
+    HistoryUnit.DEGREE -> "°"
     null -> ""
 }

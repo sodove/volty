@@ -2,6 +2,8 @@ package ru.sodovaya.volty.data.navigation.offline
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import ru.sodovaya.volty.domain.navigation.region.OfflineNetworkAvailability
 
 class AndroidOfflineNetworkStatusTest {
@@ -27,5 +29,22 @@ class AndroidOfflineNetworkStatusTest {
                 isMetered = true,
             ),
         )
+    }
+
+    @Test
+    fun defaultNetworkSwitchIsVisibleEvenWhenCostMatches() {
+        val wifi = AndroidDefaultNetwork(1L, OfflineNetworkAvailability.UNMETERED)
+        assertTrue(wifi.copy(handle = 2L).becameUsableAfter(wifi))
+        assertFalse(wifi.becameUsableAfter(wifi))
+        assertFalse(wifi.becameUsableAfter(null))
+    }
+
+    @Test
+    fun reconnectCanRetryButLossOrCostChangeOnTheSameNetworkDoesNot() {
+        val internet = AndroidDefaultNetwork(1L, OfflineNetworkAvailability.METERED)
+        val offline = internet.copy(availability = OfflineNetworkAvailability.OFFLINE)
+        assertTrue(internet.becameUsableAfter(offline))
+        assertFalse(offline.becameUsableAfter(internet))
+        assertFalse(internet.copy(availability = OfflineNetworkAvailability.UNMETERED).becameUsableAfter(internet))
     }
 }

@@ -4,6 +4,7 @@ import ru.sodovaya.volty.domain.model.BmsType
 import ru.sodovaya.volty.domain.model.ControllerType
 
 object BmsTypeDetector {
+    private val svWheelName = Regex("^(?:SV[ _-]*Wheel|SmirnoV|Alexovik)(?=$|[ _-]|[0-9])", RegexOption.IGNORE_CASE)
 
     /**
      * Heuristic detection of BMS type. Name prefix is the primary, high-confidence
@@ -17,7 +18,7 @@ object BmsTypeDetector {
      * DJI cameras and headphones advertise it, so Daly requires a name match.
      */
     fun detect(name: String?, serviceUuids: List<String>): BmsType? =
-        nameMatch(name) ?: serviceMatch(serviceUuids)
+        if (name.isSvWheelName()) null else nameMatch(name) ?: serviceMatch(serviceUuids)
 
     /** Short service codes worth using as a fallback signal (see [detect]). */
     private val fallbackServiceShorts = mapOf(
@@ -71,6 +72,8 @@ object BmsTypeDetector {
      * [detect] so no battery flow can ever be handed a controller type.
      */
     fun detectController(name: String?, serviceUuids: List<String>): ControllerType? {
+        // FFE0 and 55 AA are shared with Begode. Only a positive SV name can propose this type.
+        if (name.isSvWheelName()) return ControllerType.SV_WHEEL
         // A device that already looks like a known BMS is never a controller.
         // This guard must win over controller-family substrings: a VESC retrofit
         // renamed into a Begode wheel (e.g. "GW-VESC") matches both the BMS
@@ -134,4 +137,6 @@ object BmsTypeDetector {
         name.length > prefix.length &&
             name.regionMatches(0, prefix, 0, prefix.length, ignoreCase = true) &&
             name.substring(prefix.length).all { it in '0'..'9' }
+
+    private fun String?.isSvWheelName(): Boolean = this != null && svWheelName.containsMatchIn(trim())
 }
