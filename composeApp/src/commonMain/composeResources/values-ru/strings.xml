@@ -92,7 +92,7 @@
     <string name="picker_try_demo_wheel">Демо-режим: моноколесо</string>
     <string name="picker_scanning">Сканирование…</string>
     <string name="picker_error">Ошибка: %1$s</string>
-    <string name="picker_show_all">Показать все Bluetooth-устройства (%1$d)</string>
+    <string name="picker_other_devices">Другие Bluetooth-устройства (%1$d)</string>
     <string name="picker_type_unknown">Неизвестно</string>
     <string name="picker_pick_type_title">Выберите тип</string>
     <string name="picker_section_controller">Контроллер</string>
@@ -373,6 +373,7 @@
     <!-- Composer discovery (G2 Task 5): the screen learns an address -->
     <string name="vehicle_source_scan">Найти рядом</string>
     <string name="scan_sheet_title">Устройства рядом</string>
+    <string name="scan_devices_unnamed">Устройства без имени (%1$d)</string>
     <string name="scan_sheet_empty">Ищем…</string>
     <string name="scan_sheet_close">Закрыть</string>
     <string name="scan_role_controller">Контроллер</string>

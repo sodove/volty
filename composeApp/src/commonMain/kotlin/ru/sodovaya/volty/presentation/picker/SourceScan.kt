@@ -60,8 +60,25 @@ data class ScanDeviceLabel(
 
 /** The full, rider-visible identity of this scan hit. */
 fun DiscoveredDevice.scanDeviceLabel(): ScanDeviceLabel =
-    name?.let { ScanDeviceLabel(title = it, address = address) }
+    name?.takeIf(String::isNotBlank)?.let { ScanDeviceLabel(title = it, address = address) }
         ?: ScanDeviceLabel(title = address, address = null)
+
+internal fun DiscoveredDevice.hasScanName(): Boolean = !name.isNullOrBlank()
+
+internal data class PickerScanGroups(
+    val detected: List<DiscoveredDevice>,
+    val other: List<DiscoveredDevice>,
+    val unnamed: List<DiscoveredDevice>,
+)
+
+internal fun PickerComponent.State.scanGroups(): PickerScanGroups {
+    // A connected guest can appear above its own earlier scan hit until it disconnects.
+    val detectedAddresses = otherNearby.mapTo(hashSetOf(), DiscoveredDevice::address)
+    val (detected, unnamedDetected) = otherNearby.partition(DiscoveredDevice::hasScanName)
+    val (other, unnamedOther) = otherDevices.filterNot { it.address in detectedAddresses }
+        .partition(DiscoveredDevice::hasScanName)
+    return PickerScanGroups(detected, other, unnamedDetected + unnamedOther)
+}
 
 /** Qualitative signal feedback for walking toward one otherwise identical box. */
 enum class SignalProximity { WARMER, COLDER }
@@ -217,10 +234,7 @@ fun DiscoveredDevice.addBmsType(): BmsType =
  * earlier, while a stronger current RSSI must reach the rider instead of
  * freezing at first sight.
  *
- * Order is first-appearance and never re-sorted: rows a rider is reaching for
- * must not move under their finger. (The picker sorts its *unknown* list by
- * RSSI, which it can because that list is a haystack; this one is a list you
- * pick from.)
+ * Order is first appearance so signal changes never move rows under the rider's finger.
  */
 fun List<DiscoveredDevice>.withScanHit(hit: DiscoveredDevice): List<DiscoveredDevice> {
     val at = indexOfFirst { it.address == hit.address }
@@ -241,7 +255,7 @@ internal fun DiscoveredDevice.mergeScanHit(hit: DiscoveredDevice): DiscoveredDev
         else -> null
     }
     return hit.copy(
-        name = hit.name ?: name,
+        name = hit.name?.takeIf(String::isNotBlank) ?: name,
         bmsType = if (remembered != null) remembered.bmsType else (hit.bmsType ?: bmsType),
         controllerType = if (remembered != null) remembered.controllerType else (hit.controllerType ?: controllerType),
         typeProvenance = remembered?.typeProvenance ?: DeviceTypeProvenance.DETECTED,

@@ -57,6 +57,28 @@ class SourceScanTest {
             ScanDeviceLabel(title = "C3:5E:E2:61:94:AE", address = null),
             device(address = "C3:5E:E2:61:94:AE").scanDeviceLabel()
         )
+        assertEquals(
+            ScanDeviceLabel(title = "C3:5E:E2:61:94:AE", address = null),
+            device(address = "C3:5E:E2:61:94:AE", name = "  ").scanDeviceLabel()
+        )
+    }
+
+    @Test
+    fun `both detection lists contribute unnamed devices without duplicating a connected device`() {
+        val detected = device(address = "01", name = "ANT", bmsType = BmsType.ANT_BMS)
+        val unnamedDetected = device(address = "02", bmsType = BmsType.ANT_BMS)
+        val other = device(address = "03", name = "Sensor")
+        val unnamed = device(address = "04", name = "  ")
+        val state = PickerComponent.State(
+            otherNearby = listOf(detected, unnamedDetected),
+            otherDevices = listOf(detected.copy(name = null, bmsType = null), other, unnamed),
+        )
+
+        assertEquals(PickerScanGroups(listOf(detected), listOf(other), listOf(unnamedDetected, unnamed)), state.scanGroups())
+        val named = unnamed.copy(name = "New sensor")
+        val updated = state.copy(otherDevices = state.otherDevices.withScanHit(named)).scanGroups()
+        assertEquals(listOf(other, named), updated.other)
+        assertEquals(listOf(unnamedDetected), updated.unnamed)
     }
 
     /** The regression itself: the old last-four-character label made this false. */
@@ -88,7 +110,7 @@ class SourceScanTest {
             bmsType = BmsType.ANT_BMS,
             rssi = -82
         )
-        val warmWithoutMetadata = device(address = "AA:BB", rssi = -54)
+        val warmWithoutMetadata = device(address = "AA:BB", name = "", rssi = -54)
 
         val folded = listOf(cold).withScanHit(warmWithoutMetadata)
 

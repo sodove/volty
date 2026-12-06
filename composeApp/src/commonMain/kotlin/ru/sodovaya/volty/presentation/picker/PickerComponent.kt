@@ -46,6 +46,7 @@ interface PickerComponent {
     val state: StateFlow<State>
     fun onConnectKnown(vehicle: Vehicle)
     fun onToggleShowAll()
+    fun onToggleUnnamedDevices()
     fun onDeviceTapped(device: DiscoveredDevice)
     fun onTypeSheetDismissed()
     fun onConnectWithType(device: DiscoveredDevice, choice: SourceChoice)
@@ -70,6 +71,7 @@ interface PickerComponent {
         val otherNearby: List<DiscoveredDevice> = emptyList(),   // detected (bmsType != null)
         val otherDevices: List<DiscoveredDevice> = emptyList(),  // undetected (bmsType == null)
         val showAll: Boolean = false,
+        val showUnnamedDevices: Boolean = false,
         val typePickerFor: DiscoveredDevice? = null,             // device whose type sheet is open
         val connecting: String? = null,
         val error: String? = null
@@ -152,7 +154,7 @@ class DefaultPickerComponent(
                     savedLoaded = true,
                     myInRange = savedVehiclesInRange(connected),
                     otherNearby = otherNearby,
-                    otherDevices = otherDevices.sortedByDescending(DiscoveredDevice::rssi),
+                    otherDevices = otherDevices,
                     glances = snapshot.glances.filterKeys { it in savedIds },
                 )
             }
@@ -258,9 +260,7 @@ class DefaultPickerComponent(
                                 s.copy(otherNearby = s.otherNearby.withScanHit(dev))
                             } else {
                                 s.copy(
-                                    otherDevices = s.otherDevices
-                                        .withScanHit(dev)
-                                        .sortedByDescending { it.rssi }
+                                    otherDevices = s.otherDevices.withScanHit(dev)
                                 )
                             }
                         }
@@ -285,6 +285,10 @@ class DefaultPickerComponent(
 
     override fun onToggleShowAll() {
         _state.update { it.copy(showAll = !it.showAll) }
+    }
+
+    override fun onToggleUnnamedDevices() {
+        _state.update { it.copy(showUnnamedDevices = !it.showUnnamedDevices) }
     }
 
     override fun onDeviceTapped(device: DiscoveredDevice) {

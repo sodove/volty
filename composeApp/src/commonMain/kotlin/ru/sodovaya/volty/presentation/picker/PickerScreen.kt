@@ -66,7 +66,6 @@ import volty.composeapp.generated.resources.picker_section_battery
 import volty.composeapp.generated.resources.picker_section_controller
 import volty.composeapp.generated.resources.picker_signal_colder
 import volty.composeapp.generated.resources.picker_signal_warmer
-import volty.composeapp.generated.resources.picker_show_all
 import volty.composeapp.generated.resources.picker_try_demo
 import volty.composeapp.generated.resources.picker_try_demo_wheel
 import volty.composeapp.generated.resources.picker_type_unknown
@@ -133,41 +132,11 @@ fun PickerScreen(component: PickerComponent) {
                     }
                 }
 
-                if (state.otherNearby.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            if (state.mode == "guest" || (state.mode == "cold" && state.myInRange.isEmpty()))
-                                stringResource(Res.string.picker_detected)
-                            else stringResource(Res.string.picker_other_nearby)
-                        )
-                    }
-                    items(state.otherNearby, key = { "d-" + it.address }) { d ->
-                        DeviceRow(
-                            device = d,
-                            isConnecting = state.connecting == d.address,
-                            onClick = { component.onDeviceTapped(d) }
-                        )
-                    }
-                }
-
-                if (state.otherDevices.isNotEmpty()) {
-                    item {
-                        TextButton(
-                            onClick = component::onToggleShowAll,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) {
-                            Text(stringResource(Res.string.picker_show_all, state.otherDevices.size))
-                        }
-                    }
-                    if (state.showAll) {
-                        items(state.otherDevices, key = { "u-" + it.address }) { d ->
-                            DeviceRow(
-                                device = d,
-                                isConnecting = state.connecting == d.address,
-                                onClick = { component.onDeviceTapped(d) }
-                            )
-                        }
-                    }
+                pickerScanItems(state, component) {
+                    SectionHeader(
+                        if (state.mode == "guest") stringResource(Res.string.picker_detected)
+                        else stringResource(Res.string.picker_other_nearby)
+                    )
                 }
 
                 if (state.myInRange.isEmpty() && state.otherNearby.isEmpty() && state.otherDevices.isEmpty()) {
@@ -332,10 +301,15 @@ private fun VehicleRow(vehicle: Vehicle, isConnecting: Boolean, onClick: () -> U
 }
 
 @Composable
-internal fun DeviceRow(device: DiscoveredDevice, isConnecting: Boolean, onClick: () -> Unit) {
+internal fun DeviceRow(
+    device: DiscoveredDevice,
+    isConnecting: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val identity = device.scanDeviceLabel()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)

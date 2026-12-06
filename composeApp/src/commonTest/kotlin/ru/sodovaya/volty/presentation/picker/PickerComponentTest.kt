@@ -246,17 +246,19 @@ class PickerComponentTest {
     }
 
     @Test
-    fun `undetected devices are sorted by rssi descending`() = runTest {
+    fun `undetected devices stay in discovery order as signal changes`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val scan = listOf(
             device("FAR", null, rssi = -90),
             device("NEAR", null, rssi = -40),
             device("MID", null, rssi = -65),
+            device("FAR", null, rssi = -56),
         )
         val (c, _) = component(mode = "guest", scan = scan)
         advanceUntilIdle()
 
-        assertEquals(listOf("NEAR", "MID", "FAR"), c.state.value.otherDevices.map { it.address })
+        assertEquals(listOf("FAR", "NEAR", "MID"), c.state.value.otherDevices.map { it.address })
+        assertEquals(-56, c.state.value.otherDevices.first().rssi)
     }
 
     @Test

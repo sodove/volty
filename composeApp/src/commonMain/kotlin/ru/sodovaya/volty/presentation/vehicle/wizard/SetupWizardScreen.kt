@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +49,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +75,7 @@ import ru.sodovaya.volty.presentation.picker.ScannedAdd
 import ru.sodovaya.volty.presentation.picker.SignalProximity
 import ru.sodovaya.volty.presentation.picker.SourceRole
 import ru.sodovaya.volty.presentation.picker.scanDeviceLabel
+import ru.sodovaya.volty.presentation.picker.scanDeviceItems
 import ru.sodovaya.volty.presentation.picker.signalProximity
 import ru.sodovaya.volty.presentation.picker.sourceRole
 import ru.sodovaya.volty.presentation.vehicle.DraftDiagramView
@@ -668,6 +671,7 @@ private fun ScannedDeviceList(
     scanning: Boolean,
     onAdd: (DiscoveredDevice, ScannedAdd) -> Unit
 ) {
+    var showUnnamed by rememberSaveable { mutableStateOf(false) }
     if (rows.isEmpty()) {
         // An empty list is an answer, not a blank: say what it means and what to do.
         Hint(stringResource(Res.string.wizard_scan_empty))
@@ -682,13 +686,14 @@ private fun ScannedDeviceList(
             .heightIn(min = 72.dp, max = 240.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(rows, key = { it.device.address }) { row ->
+        scanDeviceItems(rows, { it.device }, showUnnamed, { showUnnamed = !showUnnamed }) { row ->
             val identity = row.device.scanDeviceLabel()
             val shape = RoundedCornerShape(10.dp)
             val chosen = row.device.address in addedAddresses
             val oneAction = row.additions.singleOrNull()
             Surface(
                 modifier = Modifier
+                    .animateItem(placementSpec = null, fadeOutSpec = null)
                     .fillMaxWidth()
                     .border(
                         1.dp,

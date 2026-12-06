@@ -98,10 +98,9 @@ data class WizardHandoff(
     val topology: PackTopology
 )
 
-/** The controller step's rows: warmest (strongest signal) first, one action each. */
+/** The controller step keeps discovery order, with one action per row. */
 fun controllerScanRows(devices: List<DiscoveredDevice>): List<SetupWizardComponent.ScanRow> =
-    devices.sortedByDescending { it.rssi }
-        .map { SetupWizardComponent.ScanRow(it, listOf(ScannedAdd.CONTROLLER)) }
+    devices.map { SetupWizardComponent.ScanRow(it, listOf(ScannedAdd.CONTROLLER)) }
 
 /**
  * The battery step's rows for the chosen [exit]: only devices that can fill the role, each with

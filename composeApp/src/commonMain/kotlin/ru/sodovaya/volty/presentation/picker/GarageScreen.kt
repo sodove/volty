@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -92,19 +91,8 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
                 }
             }
         }
-        if (state.otherNearby.isNotEmpty()) {
-            item { SectionLabel(stringResource(Res.string.garage_new_nearby)) }
-            items(state.otherNearby, key = { "d-" + it.address }) { d ->
-                DeviceRow(d, isConnecting = state.connecting == d.address) { component.onDeviceTapped(d) }
-            }
-        }
-        if (state.otherDevices.isNotEmpty()) item {
-            TextButton(onClick = component::onToggleShowAll, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(Res.string.picker_show_all, state.otherDevices.size))
-            }
-        }
-        if (state.showAll) items(state.otherDevices, key = { "u-" + it.address }) { d ->
-            DeviceRow(d, isConnecting = state.connecting == d.address) { component.onDeviceTapped(d) }
+        pickerScanItems(state, component) {
+            SectionLabel(stringResource(Res.string.garage_new_nearby))
         }
         if (state.savedLoaded) item(key = "garage-actions") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

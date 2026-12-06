@@ -5,14 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +21,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +37,8 @@ import ru.sodovaya.volty.domain.repository.DiscoveredDevice
 import ru.sodovaya.volty.presentation.picker.ScannedAdd
 import ru.sodovaya.volty.presentation.picker.SourceRole
 import ru.sodovaya.volty.presentation.picker.addsFor
+import ru.sodovaya.volty.presentation.picker.scanDeviceItems
+import ru.sodovaya.volty.presentation.picker.scanDeviceLabel
 import ru.sodovaya.volty.presentation.picker.sourceRole
 import volty.composeapp.generated.resources.Res
 import volty.composeapp.generated.resources.can_add_as_battery
@@ -96,38 +102,42 @@ internal fun DeviceScanSheet(
     devices: List<DiscoveredDevice>,
     component: VehicleEditComponent
 ) {
+    var showUnnamed by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = component::onStopDeviceScan) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .heightIn(max = 520.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(Res.string.scan_sheet_title),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                // A spinner beside the title rather than in place of the list:
-                // a BLE scan never "finishes", so a list that is still filling
-                // must stay usable while it does.
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            item(key = "scan-title") {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(Res.string.scan_sheet_title),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
             }
             if (devices.isEmpty()) {
-                Text(
-                    text = stringResource(Res.string.scan_sheet_empty),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                item(key = "scan-empty") {
+                    Text(
+                        text = stringResource(Res.string.scan_sheet_empty),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            devices.forEach { device -> ScannedDeviceRow(device, component) }
-            TextButton(onClick = component::onStopDeviceScan) {
-                Text(stringResource(Res.string.scan_sheet_close))
+            scanDeviceItems(devices, { it }, showUnnamed, { showUnnamed = !showUnnamed }) { device ->
+                ScannedDeviceRow(device, component, Modifier.animateItem(placementSpec = null, fadeOutSpec = null))
+            }
+            item(key = "scan-close") {
+                TextButton(onClick = component::onStopDeviceScan) {
+                    Text(stringResource(Res.string.scan_sheet_close))
+                }
             }
         }
     }
@@ -135,9 +145,10 @@ internal fun DeviceScanSheet(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScannedDeviceRow(device: DiscoveredDevice, component: VehicleEditComponent) {
+private fun ScannedDeviceRow(device: DiscoveredDevice, component: VehicleEditComponent, modifier: Modifier) {
+    val identity = device.scanDeviceLabel()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
@@ -145,7 +156,7 @@ private fun ScannedDeviceRow(device: DiscoveredDevice, component: VehicleEditCom
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = device.name ?: device.address,
+            text = identity.title,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -154,7 +165,8 @@ private fun ScannedDeviceRow(device: DiscoveredDevice, component: VehicleEditCom
         // otherwise indistinguishable, and it is what the rider would have had
         // to type.
         Text(
-            text = "${sourceRoleText(device.sourceRole())}  ·  ${device.address}  ·  ${device.rssi} dBm",
+            text = listOfNotNull(sourceRoleText(device.sourceRole()), identity.address, "${device.rssi} dBm")
+                .joinToString("  ·  "),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

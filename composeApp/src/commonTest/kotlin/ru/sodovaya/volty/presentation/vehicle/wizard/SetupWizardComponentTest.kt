@@ -959,17 +959,18 @@ class SetupWizardComponentTest {
     }
 
     @Test
-    fun `the controller list is warmest first`() = runTest {
+    fun `the controller list stays in discovery order as signal changes`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val far = device("FA:01", "Far", controllerType = ControllerType.VESC, rssi = -90)
         val near = device("NE:02", "Near", controllerType = ControllerType.VESC, rssi = -40)
         val mid = device("MI:03", "Mid", controllerType = ControllerType.VESC, rssi = -60)
-        val c = component(scan = flowOf(far, near, mid))
+        val c = component(scan = flowOf(far, near, mid, far.copy(rssi = -55)))
         (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
         advanceUntilIdle()
 
         val rows = (active(c) as SetupWizardComponent.Child.Controllers).component.scanRows
-        assertEquals(listOf("NE:02", "MI:03", "FA:01"), rows.map { it.device.address })
+        assertEquals(listOf("FA:01", "NE:02", "MI:03"), rows.map { it.device.address })
+        assertEquals(-55, rows.first().device.rssi)
     }
 
     @Test
