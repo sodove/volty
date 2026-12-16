@@ -1,6 +1,7 @@
 package ru.sodovaya.volty.data.ble
 
 import com.juul.kable.Peripheral
+import com.juul.kable.Characteristic
 import com.juul.kable.State
 import com.juul.kable.WriteType
 import com.juul.kable.characteristicOf
@@ -19,6 +20,7 @@ import ru.sodovaya.volty.data.bms.ProtocolDiagnosticValues
 import ru.sodovaya.volty.data.bms.diagnosticValues
 import ru.sodovaya.volty.data.bms.SerialPollSource
 import ru.sodovaya.volty.data.bms.SvWheelProtocol
+import ru.sodovaya.volty.data.bms.TeverunProtocol
 import ru.sodovaya.volty.data.bms.VescProtocol
 import ru.sodovaya.volty.domain.model.BmsData
 import ru.sodovaya.volty.domain.model.ConnectionState
@@ -26,6 +28,7 @@ import ru.sodovaya.volty.domain.model.ControllerData
 import ru.sodovaya.volty.domain.model.SectionState
 import ru.sodovaya.volty.domain.model.Vehicle
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -172,6 +175,39 @@ internal class ConnectionSession(
         peripheral.write(characteristic, command, writeType)
     }
 
+    private suspend fun readTeverunDeviceName(): String? = try {
+        withTimeoutOrNull(1_000L) {
+            val name = characteristicOf(
+                service = Uuid.parse("00001800-0000-1000-8000-00805f9b34fb"),
+                characteristic = Uuid.parse("00002a00-0000-1000-8000-00805f9b34fb"),
+            )
+            peripheral.read(name).decodeToString().substringBefore('\u0000').trim()
+        }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun resolveTeverunEndpoints(notifyId: Uuid, writeId: Uuid): Pair<Characteristic, TeverunWriteEndpoint> {
+        val services = withTimeoutOrNull(BleConfig.connectTimeoutMs) { peripheral.services.filterNotNull().first() }
+            ?: error("Teverun service discovery timed out")
+        // A generic FFxx service can be a different scooter or a Begode command channel.
+        // Match both ISSC characteristics under the same service before allowing writes.
+        return services
+            .filter { it.serviceUuid.toString().startsWith("495353", ignoreCase = true) }
+            .mapNotNull { service ->
+                val notify = service.characteristics.singleOrNull { ch ->
+                    ch.characteristicUuid == notifyId && ch.properties.notify
+                } ?: return@mapNotNull null
+                val write = service.characteristics.singleOrNull { ch ->
+                    ch.characteristicUuid == writeId && (ch.properties.write || ch.properties.writeWithoutResponse)
+                } ?: return@mapNotNull null
+                val writeType = if (write.properties.write) WriteType.WithResponse else WriteType.WithoutResponse
+                notify to TeverunWriteEndpoint(write, writeType)
+            }.singleOrNull() ?: error("Teverun ISSC Notify/Write service unavailable")
+    }
+
     /**
      * Most recent sample receipt time (epoch ms). 0 means no sample has been
      * received yet for this session. Used by [KableBmsRepository.onAppResumed]
@@ -235,6 +271,11 @@ internal class ConnectionSession(
         // Published for [scanCanBus]; every write below still uses the local,
         // so the poll path is byte-for-byte what it was.
         this.writeChar = writeChar
+        val teverunEndpoints = (protocol as? TeverunProtocol)?.let {
+            val endpoints = resolveTeverunEndpoints(notifyChar.characteristicUuid, writeChar.characteristicUuid)
+            if (!it.hasDeviceIdentity) readTeverunDeviceName()?.let(it::identify)
+            endpoints
+        }
 
         // The physical link is confirmed, but no notifications/handshake can race
         // the recorder's begin ACK. Ordinary recorder failure leaves live decode
@@ -245,12 +286,15 @@ internal class ConnectionSession(
 
         val jk = protocol as? JkBmsProtocol
         val jkSubscription = jk?.let { CompletableDeferred<Unit>() }
+        val teverunSubscription = teverunEndpoints?.let { CompletableDeferred<TeverunWriteEndpoint>() }
         observeJob = parentScope.launch {
             try {
                 // Wait for service discovery to complete before subscribing.
                 // peripheral.services is StateFlow<List<DiscoveredService>?> — null until discovered.
                 val services = peripheral.services.filterNotNull().first()
-                val notificationEndpoint = if (protocol is SvWheelProtocol) {
+                val notificationEndpoint = if (teverunEndpoints != null) {
+                    teverunEndpoints.first
+                } else if (protocol is SvWheelProtocol) {
                     val candidates = services.filter { it.serviceUuid == notifyChar.serviceUuid }
                         .flatMap { service -> service.characteristics.filter { it.properties.notify } }
                     candidates.firstOrNull { it.characteristicUuid == notifyChar.characteristicUuid }
@@ -282,6 +326,9 @@ internal class ConnectionSession(
                     onSubscription = {
                         if (jkSubscription != null) {
                             jkSubscription.complete(Unit)
+                        } else if (teverunSubscription != null && teverunEndpoints != null) {
+                            delay(BleConfig.handshakeWarmupMs)
+                            teverunSubscription.complete(teverunEndpoints.second)
                         } else {
                             delay(BleConfig.handshakeWarmupMs)
                             for (cmd in protocol.handshakeCommands()) {
@@ -373,6 +420,7 @@ internal class ConnectionSession(
             }
         } else {
             pollingJob = parentScope.launch {
+                val endpoint = teverunSubscription?.await()
                 while (isActive) {
                     try {
                         // Read commands inside the cycle: plain VESC begins
@@ -382,7 +430,10 @@ internal class ConnectionSession(
                         if (!runSessionBurstPollCycle(
                                 protocol,
                                 activity = noSampleEverActivity,
-                                write = { cmd -> writeCommand(writeChar, cmd) },
+                                write = { cmd ->
+                                    if (endpoint != null) writeCommand(endpoint.characteristic, cmd, endpoint.writeType)
+                                    else writeCommand(writeChar, cmd)
+                                },
                                 wait = { delay(it) },
                                 onWriteFailure = onBurstPollWriteFailure,
                                 onWriteSuccess = onBurstPollWriteSuccess
@@ -504,6 +555,8 @@ internal fun shouldWriteProtocolCommand(
     protocol: BmsProtocol,
     liveBegodeAdvertisement: Boolean
 ): Boolean = !liveBegodeAdvertisement && protocol !is BegodeProtocol && protocol !is SvWheelProtocol
+
+private data class TeverunWriteEndpoint(val characteristic: Characteristic, val writeType: WriteType)
 
 /**
  * The no-decode watchdog has a special case only for the direct VESC UART

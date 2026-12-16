@@ -181,6 +181,7 @@ internal val ControllerType.reportsDuty: Boolean
         ControllerType.INMOTION -> true
         ControllerType.VETERAN -> true
         ControllerType.NOSFET -> true
+        ControllerType.TEVERUN -> false
     }
 
 /**

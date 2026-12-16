@@ -19,6 +19,7 @@ import ru.sodovaya.volty.data.bms.BmsTypeDetector
 import ru.sodovaya.volty.data.bms.DalyBmsProtocol
 import ru.sodovaya.volty.data.bms.JbdBmsProtocol
 import ru.sodovaya.volty.data.bms.JkBmsProtocol
+import ru.sodovaya.volty.data.bms.TeverunProtocol
 import ru.sodovaya.volty.data.bms.VeteranProtocol
 import ru.sodovaya.volty.data.demo.DemoBmsSimulator
 import ru.sodovaya.volty.data.history.HistoryPwmView
@@ -3213,6 +3214,7 @@ class KableBmsRepository private constructor(
                 return Result.failure(IllegalStateException("Device not found"))
             }
 
+            if (protocol is TeverunProtocol) advertisement.name?.let(protocol::identify)
             val peripheral = Peripheral(advertisement)
             val liveBegodeAdvertisement = BmsTypeDetector.detect(
                 name = advertisement.name,
@@ -4106,7 +4108,7 @@ class KableBmsRepository private constructor(
     private fun ProtocolKind.batteryBmsTypeOrNull(): BmsType? = when (this) {
         ProtocolKind.VESC, ProtocolKind.FARDRIVER, ProtocolKind.KELLY,
         ProtocolKind.NINEBOT, ProtocolKind.NINEBOT_LEGACY,
-        ProtocolKind.KINGSONG, ProtocolKind.INMOTION, ProtocolKind.SV_WHEEL -> null
+        ProtocolKind.KINGSONG, ProtocolKind.INMOTION, ProtocolKind.SV_WHEEL, ProtocolKind.TEVERUN -> null
         ProtocolKind.VETERAN -> BmsType.LEAPERKIM
         ProtocolKind.JK -> BmsType.JK_BMS
         ProtocolKind.JBD -> BmsType.JBD_BMS

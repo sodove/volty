@@ -142,6 +142,7 @@ class MotionAlertAvailabilityTest {
         assertTrue(ControllerType.BEGODE.reportsDuty)
         assertFalse(ControllerType.FARDRIVER.reportsDuty)
         assertFalse(ControllerType.KELLY.reportsDuty)
+        assertFalse(ControllerType.TEVERUN.reportsDuty)
     }
 
     // ---------------------------------------------------------------- layer 2

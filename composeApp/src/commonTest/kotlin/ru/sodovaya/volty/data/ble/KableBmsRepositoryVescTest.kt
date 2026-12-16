@@ -238,10 +238,11 @@ class KableBmsRepositoryVescTest {
                 ControllerType.INMOTION,
                 ControllerType.VETERAN,
                 ControllerType.NOSFET,
-                ControllerType.SV_WHEEL
+                ControllerType.SV_WHEEL,
+                ControllerType.TEVERUN
             ),
             ControllerType.entries.filter { controllerMotionSupported(it) },
-            "Every ported wheel must be wired through the same shared coverage decision"
+            "Every implemented controller must be wired through the same shared coverage decision"
         )
     }
 
