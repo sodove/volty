@@ -2,9 +2,11 @@ package ru.sodovaya.volty.data.navigation
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -19,10 +21,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import ru.sodovaya.volty.domain.navigation.GeoCoordinate
 import ru.sodovaya.volty.domain.navigation.ManeuverKind
 import ru.sodovaya.volty.domain.navigation.NavigationFailure
@@ -220,7 +222,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun low_speed_route_falls_back_to_foot_then_car_only_after_profile_failure() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             when {
                 request.url.encodedPath.startsWith("/routed-bike/") ->
@@ -229,7 +231,7 @@ class OsmNavigationRepositoryTest {
                     respond(osrmResponseWithRoutes(), headers = jsonHeaders())
                 else -> error("car profile must not be queried after foot succeeds")
             }
-        }))
+        })
 
         val result = repository.routes(
             testRequest(alternativesLimit = 1).copy(
@@ -246,18 +248,13 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_fall_back_to_osrm_demo_after_primary_transport_failure() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine) { engine {
-            // Earlier handlers ran on Default and wrote concurrently into this mutable list.
-            // Keep issued-request evidence on the test scheduler; retain both endpoint assertions.
-            dispatcher = StandardTestDispatcher(testScheduler)
-            addHandler { request ->
-                requests += request
-                if (request.url.host == "routing.openstreetmap.de") {
-                    throw IllegalStateException("primary TLS handshake failed")
-                }
-                respond(osrmResponseWithRoutes(), headers = jsonHeaders())
+        val repository = OsmNavigationRepository(mockClient { request ->
+            requests += request
+            if (request.url.host == "routing.openstreetmap.de") {
+                throw IllegalStateException("primary TLS handshake failed")
             }
-        } })
+            respond(osrmResponseWithRoutes(), headers = jsonHeaders())
+        })
 
         val result = repository.routes(testRequest())
 
@@ -275,11 +272,7 @@ class OsmNavigationRepositoryTest {
         val primaryStarted = CompletableDeferred<Unit>()
         val fallbackStarted = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine) { engine {
-            // Keep request execution and virtual time on one scheduler. The earlier
-            // default MockEngine dispatcher raced runTest's virtual timeout under load.
-            dispatcher = StandardTestDispatcher(testScheduler)
-            addHandler { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             if (request.url.host == "routing.openstreetmap.de") {
                 primaryStarted.complete(Unit)
             } else {
@@ -290,8 +283,7 @@ class OsmNavigationRepositoryTest {
                 osrmResponse(osrmRoute(1200.0, 321.0, 60.61, 56.81, "primary")),
                 headers = jsonHeaders(),
             )
-            }
-        } })
+        })
         val routeJob = async { repository.routes(testRequest()) }
 
         try {
@@ -308,7 +300,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_fall_back_to_osrm_demo_when_primary_is_rate_limited() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             if (request.url.host == "routing.openstreetmap.de") {
                 respond(
@@ -319,7 +311,7 @@ class OsmNavigationRepositoryTest {
             } else {
                 respond(osrmResponseWithRoutes(), headers = jsonHeaders())
             }
-        }))
+        })
 
         val result = repository.routes(testRequest())
 
@@ -334,10 +326,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_aggregate_primary_and_fallback_routes_in_primary_first_order() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine) { engine {
-            // The earlier default dispatcher let virtual timeout win before HTTP handlers ran.
-            dispatcher = StandardTestDispatcher(testScheduler)
-            addHandler { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             val response = if (request.url.host == "routing.openstreetmap.de") {
                 osrmResponse(osrmRoute(1200.0, 321.0, 60.61, 56.81, "primary"))
@@ -348,8 +337,7 @@ class OsmNavigationRepositoryTest {
                 )
             }
             respond(response, headers = jsonHeaders())
-            }
-        } })
+        })
 
         val result = repository.routes(testRequest())
 
@@ -366,7 +354,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_deduplicate_equivalent_routes_across_providers() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             val response = if (request.url.host == "routing.openstreetmap.de") {
                 osrmResponse(osrmRoute(1200.0, 321.0, 60.61, 56.81, "primary"))
@@ -377,7 +365,7 @@ class OsmNavigationRepositoryTest {
                 )
             }
             respond(response, headers = jsonHeaders())
-        }))
+        })
 
         val result = repository.routes(testRequest())
 
@@ -390,7 +378,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_with_alternatives_limit_one_return_exactly_one_without_fallback_request() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             respond(
                 osrmResponse(
@@ -399,7 +387,7 @@ class OsmNavigationRepositoryTest {
                 ),
                 headers = jsonHeaders(),
             )
-        }))
+        })
 
         val result = repository.routes(testRequest(alternativesLimit = 1))
 
@@ -411,7 +399,7 @@ class OsmNavigationRepositoryTest {
     @Test
     fun routes_preserve_typed_provider_failure_when_both_providers_fail() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val repository = OsmNavigationRepository(HttpClient(MockEngine { request ->
+        val repository = OsmNavigationRepository(mockClient { request ->
             requests += request
             if (request.url.host == "routing.openstreetmap.de") {
                 respond("", HttpStatusCode.ServiceUnavailable, headers = jsonHeaders())
@@ -422,11 +410,15 @@ class OsmNavigationRepositoryTest {
                     headers = headersOf(HttpHeaders.RetryAfter, "17"),
                 )
             }
-        }))
+        })
 
         val result = repository.routes(testRequest())
 
         assertEquals(NavigationFailure.RateLimited(17), assertFailure(result))
+        assertEquals(
+            setOf("routing.openstreetmap.de", "router.project-osrm.org"),
+            requests.map { it.url.host }.toSet(),
+        )
         assertEquals(2, requests.size)
     }
 
@@ -631,17 +623,29 @@ class OsmNavigationRepositoryTest {
         )
     }
 
-    private fun repository(
+    private fun TestScope.repository(
         requests: MutableList<HttpRequestData> = mutableListOf(),
         status: HttpStatusCode = HttpStatusCode.OK,
         headers: Headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
         response: () -> String,
     ): OsmNavigationRepository = OsmNavigationRepository(
-        HttpClient(MockEngine { request ->
+        mockClient { request ->
             requests += request
             respond(response(), status, headers)
-        }),
+        },
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.mockClient(
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ) = HttpClient(MockEngine) {
+        engine {
+            // On Dispatchers.Default, concurrent writes lost requests and handlers could
+            // race runTest's virtual timeout. Both providers can still start before either responds.
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler(handler)
+        }
+    }
 
     private fun testRequest(alternativesLimit: Int = 3) = RouteRequest(
         origin = GeoCoordinate(56.8389, 60.6057),
