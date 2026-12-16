@@ -139,12 +139,12 @@ class NearbyAccountRadioKeyRefreshTest {
     // The fetch itself completes, then the store is slow: retirement must cancel the refresh while it is inside put.
     // (Retiring closes the key port, so blocking only the HTTP response cannot tell whether the job was cancelled.)
     private class SlowStore : RadioKeyStore {
-        val entered = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Job>()
         val release = CompletableDeferred<Unit>()
         val puts = Log<RadioKey>()
         override suspend fun get(actor: String, community: String): StoredRadioKey? = null
         override suspend fun put(actor: String, key: RadioKey, fetchedAtMillis: Long) {
-            entered.complete(Unit)
+            entered.complete(currentCoroutineContext().job)
             release.await()
             puts.add(key)
         }
@@ -159,11 +159,15 @@ class NearbyAccountRadioKeyRefreshTest {
         val store = SlowStore()
         val session = NearbyAccountHttpSession(NearbyAccountCredentials(actor, "tok"), client, root, null, store)
         try {
-            session.communities.memberships()
-            withTimeout(5_000) { store.entered.await() }
-            session.retire()
-            store.release.complete(Unit)
-            delay(300)
+            val writer = try {
+                session.communities.memberships()
+                withTimeout(5_000) { store.entered.await() }
+            } finally {
+                session.retire()
+            }
+            // Previously we released the gate here. If put had yet to reach await(), it could miss cancellation.
+            withTimeout(5_000) { writer.join() }
+            assertTrue(writer.isCancelled)
             assertEquals(emptyList(), store.puts.snapshot())
         } finally { store.release.complete(Unit); client.close() }
     }
