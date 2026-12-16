@@ -1,6 +1,24 @@
 <resources>
     <string name="vehicle_geometry_diameter">Wheel diameter %1$d mm</string>
-    <string name="garage_last_data">Last ride · %1$s</string>
+    <string name="garage_last_data">Latest data · %1$s</string>
+    <string name="garage_last_ride">Last ride · %1$s</string>
+    <string name="garage_data_on">Data from %1$s</string>
+    <string name="garage_data_recent">Data · %1$s</string>
+    <string name="garage_date">%2$s %1$d</string>
+    <string-array name="garage_months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
     <string name="garage_try_demo">Try demo mode</string>
     <string name="nearby_welcome">Ride together</string>
     <string name="nearby_login_tab">Sign in</string>

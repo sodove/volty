@@ -302,7 +302,7 @@ private fun RideRow(
 }
 
 @Composable
-private fun readingLabel(metricId: String): String = stringResource(when (metricId) {
+internal fun readingLabel(metricId: String): String = stringResource(when (metricId) {
     "soc_percent" -> Res.string.vehicle_reading_soc
     "voltage_v" -> Res.string.vehicle_reading_voltage
     "cell_min_v" -> Res.string.vehicle_reading_cell_min

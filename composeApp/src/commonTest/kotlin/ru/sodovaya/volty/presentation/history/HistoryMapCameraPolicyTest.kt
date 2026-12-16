@@ -67,10 +67,13 @@ class HistoryMapCameraPolicyTest {
         assertFalse(sameMapCameraCommand(null, fit))
     }
 
-    @Test fun listPreviewNeedsTwoDistinctLocationsInTheSameSegment() {
+    @Test fun listPreviewUsesAnyGpsFixIncludingStationaryAndSinglePointRides() {
         val moved = fix.copy(lat = fix.lat + 0.0001)
         assertFalse(hasPreviewRoute(emptyList()))
-        assertFalse(hasPreviewRoute(listOf(HistoryMapSegment(listOf(fix, fix)), HistoryMapSegment(listOf(moved)))))
+        assertFalse(hasPreviewRoute(listOf(HistoryMapSegment(emptyList()))))
+        assertTrue(hasPreviewRoute(listOf(HistoryMapSegment(listOf(fix)))))
+        assertTrue(hasPreviewRoute(listOf(HistoryMapSegment(listOf(fix, fix)))))
+        assertTrue(hasPreviewRoute(listOf(HistoryMapSegment(listOf(fix, fix)), HistoryMapSegment(listOf(moved)))))
         assertTrue(hasPreviewRoute(listOf(HistoryMapSegment(listOf(fix, moved)))))
     }
 }

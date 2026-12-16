@@ -1,7 +1,5 @@
 package ru.sodovaya.volty.presentation.picker
 
-import ru.sodovaya.volty.presentation.common.VehicleMark
-import ru.sodovaya.volty.presentation.common.RideLandscape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -13,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
@@ -22,18 +21,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
+import ru.sodovaya.volty.domain.history.HistoryUnit
 import ru.sodovaya.volty.domain.model.DemoProfile
 import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.domain.model.primaryAddress
-import ru.sodovaya.volty.presentation.history.HistoryTotalKind
+import ru.sodovaya.volty.presentation.common.RideLandscape
+import ru.sodovaya.volty.presentation.common.VehicleMark
+import ru.sodovaya.volty.presentation.history.historyTotalPrefix
+import ru.sodovaya.volty.presentation.history.historyUnitText
 import ru.sodovaya.volty.presentation.history.text
+import ru.sodovaya.volty.presentation.history.title
 import ru.sodovaya.volty.presentation.vehicle.*
 import ru.sodovaya.volty.util.formatFixed
 import volty.composeapp.generated.resources.*
@@ -63,11 +71,8 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.garage_title), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    if (state.saved.isNotEmpty()) Text(stringResource(Res.string.garage_count, state.saved.size),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(stringResource(Res.string.garage_title), modifier = Modifier.weight(1f),
+                    fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 ScanChip(found = state.myInRange.size + state.otherNearby.size)
             }
         }
@@ -84,8 +89,11 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
                 onConnect = { connect(hero) }, onDetails = { component.onOpenSaved(hero) })
         }
         if (layout.others.isNotEmpty()) {
-            item(key = "garage-more-label") { SectionLabel(stringResource(Res.string.garage_more)) }
             item(key = "garage-more") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.garage_more), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = component::onAddNewBattery) { Text(stringResource(Res.string.garage_add)) }
+                }
                 ElevatedCard(shape = RoundedCornerShape(20.dp)) {
                     layout.others.forEachIndexed { i, v ->
                         key(v.id) {
@@ -101,7 +109,7 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
         }
         if (state.savedLoaded) item(key = "garage-actions") {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hero != null) OutlinedButton(onClick = component::onAddNewBattery,
+                if (hero != null && layout.others.isEmpty()) OutlinedButton(onClick = component::onAddNewBattery,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
                     Text(stringResource(Res.string.garage_add_vehicle))
                 }
@@ -130,7 +138,7 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
 private fun ScanChip(found: Int) {
     val pulse = rememberInfiniteTransition()
     val a by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
-    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 11.dp, vertical = 7.dp),
+    Row(Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.size(8.dp).alpha(a).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
         Text(if (found > 0) stringResource(Res.string.garage_found, found) else stringResource(Res.string.garage_scanning),
@@ -147,16 +155,22 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, loaded: Boolean, now: Long,
     modifier: Modifier, glanceModifier: Modifier, connecting: Boolean, onConnect: () -> Unit, onDetails: () -> Unit) {
+    val heading = garageHeading(vehicle.name)
+    val summary = glance?.garageSummary()
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onDetails)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 126.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 144.dp), contentAlignment = Alignment.CenterStart) {
             RideLandscape(Modifier.matchParentSize())
-            VehicleMark(vehicle.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.35f)
-                .height(110.dp).padding(end = 16.dp))
-            Column(Modifier.fillMaxWidth(.67f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(vehicle.name, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+            VehicleMark(vehicle.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.38f)
+                .height(124.dp).padding(end = 14.dp))
+            Column(Modifier.fillMaxWidth(.62f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp)) {
+                Text(heading.title, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
+                heading.fullName?.let {
+                    Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(18.dp))
                 NearPill(near)
             }
         }
@@ -164,34 +178,22 @@ private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, lo
             Row(glanceModifier.animateContentSize(tween(GLANCE_REVEAL_MILLIS)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                val distance = glance?.total(HistoryTotalKind.DISTANCE_KM)?.text()
                 Text(when {
-                    glance != null -> stringResource(Res.string.garage_last_data, whenText(glance.ride.started.epochMillis, now)) +
-                        (distance?.let { " · $it" } ?: "")
+                    summary != null -> garageDataLabel(summary, now, hero = true)
                     loaded -> stringResource(Res.string.garage_no_rides)
                     else -> " "
-                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val battery = glance?.battery
             AnimatedVisibility(
-                visible = battery != null || glance?.totals?.isNotEmpty() == true,
+                visible = !summary?.metrics.isNullOrEmpty(),
                 enter = expandVertically(tween(GLANCE_REVEAL_MILLIS), expandFrom = Alignment.Top),
             ) {
-                Row(glanceModifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SocRing(battery?.value("soc_percent"), caption = stringResource(Res.string.garage_soc))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row {
-                            battery?.value("voltage_v")?.let { StatCell(stringResource(Res.string.vehicle_reading_voltage),
-                                "${formatFixed(it.toFloat(), 1)} ${stringResource(Res.string.history_unit_volt)}", Modifier.weight(1f)) }
-                            battery?.value("cell_delta_mv")?.let { StatCell(stringResource(Res.string.vehicle_reading_cell_delta),
-                                "${formatFixed(it.toFloat(), 0)} ${stringResource(Res.string.history_unit_millivolt)}", Modifier.weight(1f)) }
-                        }
-                        Row {
-                            glance?.total(HistoryTotalKind.WH_PER_KM)?.let { StatCell(stringResource(Res.string.history_total_consumption), it.text(), Modifier.weight(1f)) }
-                            battery?.value("battery_temperature_c")?.let { StatCell(stringResource(Res.string.vehicle_reading_temperature),
-                                "${formatFixed(it.toFloat(), 0)} ${stringResource(Res.string.unit_celsius)}", Modifier.weight(1f)) }
-                        }
+                Row(glanceModifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    summary?.metrics?.forEachIndexed { index, metric ->
+                        if (index > 0) VerticalDivider(Modifier.fillMaxHeight().padding(end = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant)
+                        GarageReading(metric, Modifier.weight(1f))
                     }
                 }
             }
@@ -211,6 +213,44 @@ private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, lo
 }
 
 @Composable
+private fun garageDataLabel(summary: GarageSummary, now: Long, hero: Boolean): String {
+    val date = garageWhen(summary.atMillis, now)
+    val stamp = if (date is GarageWhen.Date) stringResource(
+        Res.string.garage_date, date.day, stringArrayResource(Res.array.garage_months)[date.month - 1]
+    ) else whenText(summary.atMillis, now)
+    val label = when {
+        !summary.hasBatteryData -> Res.string.garage_last_ride
+        hero -> Res.string.garage_last_data
+        date is GarageWhen.Date -> Res.string.garage_data_on
+        else -> Res.string.garage_data_recent
+    }
+    return stringResource(label, stamp)
+}
+
+@Composable
+private fun GarageReading(metric: GarageMetric, modifier: Modifier) {
+    val label = when (metric) {
+        is GarageMetric.Battery -> readingLabel(metric.reading.metricId)
+        is GarageMetric.Ride -> stringResource(metric.total.kind.title())
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when (metric) {
+            is GarageMetric.Battery -> {
+                val reading = metric.reading
+                val suffix = historyUnitText(reading.unit)
+                Text(buildAnnotatedString {
+                    append(formatFixed(reading.value.toFloat(), if (reading.unit == HistoryUnit.VOLT) 1 else 0))
+                    withStyle(SpanStyle(fontSize = 17.sp)) { append(" $suffix") }
+                }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            }
+            is GarageMetric.Ride -> Text(historyTotalPrefix(metric.total) + metric.total.text(),
+                style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
 private fun GarageRow(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, now: Long,
     glanceModifier: Modifier, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -223,16 +263,17 @@ private fun GarageRow(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, n
                 enter = expandVertically(tween(GLANCE_REVEAL_MILLIS), expandFrom = Alignment.Top),
             ) {
                 glance?.let {
-                    Text(whenText(it.ride.started.epochMillis, now) +
-                        (it.total(HistoryTotalKind.DISTANCE_KM)?.let { distance -> " · " + distance.text() } ?: ""),
+                    Text(garageDataLabel(it.garageSummary(), now, hero = false),
                         modifier = glanceModifier, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         val soc = glance?.battery?.value("soc_percent")
         if (near) NearPill(true)
-        else if (soc != null) Text("${formatFixed(soc.toFloat(), 0)}%", modifier = glanceModifier,
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = socColor(soc))
+        else if (soc != null && soc.isFinite()) Text("${formatFixed(soc.toFloat(), 0)}%", modifier = glanceModifier,
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

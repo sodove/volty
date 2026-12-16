@@ -1,10 +1,14 @@
 package ru.sodovaya.volty.presentation.picker
 
 import kotlin.time.ExperimentalTime
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.presentation.history.HistoryTotal
+import ru.sodovaya.volty.presentation.history.HistoryTotalKind
+import ru.sodovaya.volty.presentation.vehicle.VehicleGlance
+import ru.sodovaya.volty.presentation.vehicle.VehicleReading
 
 data class GarageLayout(val hero: Vehicle?, val others: List<Vehicle>)
 
@@ -39,6 +43,38 @@ fun garageWhen(epochMillis: Long, nowMillis: Long, zone: TimeZone = TimeZone.cur
         days <= 0 -> GarageWhen.Today(at.hour, at.minute)
         days == 1 -> GarageWhen.Yesterday(at.hour, at.minute)
         days < 7 -> GarageWhen.DaysAgo(days)
-        else -> GarageWhen.Date(at.dayOfMonth, at.monthNumber)
+        else -> GarageWhen.Date(at.day, at.month.ordinal + 1)
     }
+}
+
+/** A short display heading for compound BLE names. Never rename the stored vehicle. */
+internal data class GarageHeading(val title: String, val fullName: String? = null)
+
+internal fun garageHeading(name: String): GarageHeading {
+    val prefix = name.substringBefore('_').trim()
+    return if (prefix.length >= 2 && name.substringAfter('_', "").isNotBlank()) GarageHeading(prefix, name)
+    else GarageHeading(name)
+}
+
+internal sealed interface GarageMetric {
+    data class Battery(val reading: VehicleReading) : GarageMetric
+    data class Ride(val total: HistoryTotal) : GarageMetric
+}
+
+internal data class GarageSummary(val atMillis: Long, val metrics: List<GarageMetric>) {
+    val hasBatteryData get() = metrics.firstOrNull() is GarageMetric.Battery
+}
+
+private val garageBatteryPriority = listOf("soc_percent", "battery_temperature_c", "voltage_v", "cell_delta_mv")
+
+/** Never mix the time of a battery sample with totals from the ride. */
+internal fun VehicleGlance.garageSummary(): GarageSummary {
+    if (battery != null) {
+        val readings = garageBatteryPriority.mapNotNull { id ->
+            battery.readings.firstOrNull { it.metricId == id && it.value.isFinite() }
+        }
+        if (readings.isNotEmpty()) return GarageSummary(battery.atEpochMillis, readings.take(2).map { GarageMetric.Battery(it) })
+    }
+    val totals = listOfNotNull(total(HistoryTotalKind.DISTANCE_KM), total(HistoryTotalKind.WH_PER_KM))
+    return GarageSummary(ride.started.epochMillis, totals.filter { it.value.isFinite() }.map { GarageMetric.Ride(it) })
 }

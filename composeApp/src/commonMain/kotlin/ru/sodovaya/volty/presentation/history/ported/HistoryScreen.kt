@@ -101,12 +101,12 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
         if (content.phase == HistoryScreenPhase.CATALOG) HistoryRecordingPanel(state.recording,
             owner::startRecording, owner::stopRecording, requestRecordingLocation,
             Modifier.fillMaxWidth().heightIn(max = recordingHeight), reduceMotion)
-        if (state.favorites.available) SectionTabs(
+        if (state.favorites.available && deletionSelection == null) SectionTabs(
             left = stringResource(Res.string.history_all_rides),
             right = stringResource(Res.string.history_favorites),
             rightSelected = favoritesTab,
             onLeft = { favoritesTab = false },
-            onRight = { deletionSelection = null; favoritesTab = true },
+            onRight = { favoritesTab = true },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         if (favoritesTab) HistoryFavoritesScreen(state.favorites, state.selectedFavorite?.id,
@@ -118,7 +118,7 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
                 canRequestRideDeletion(it) && it.favoriteSource() in selection
             }
             if (selection != null && state.deletion.available) {
-                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { deletionSelection = null }) {
                         Text(stringResource(Res.string.history_ride_delete_cancel))
@@ -137,7 +137,9 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
                 Modifier.fillMaxWidth().weight(1f), vehicleNames, state.previews, reduceMotion,
                 owner::setVisibleRides, owner::retryPreview, catalogList, state.previewImages, state.previewRevision,
                 owner::setVisiblePreviewImages,
-                onStartSelection = if (state.deletion.available) ({ deletionSelection = emptySet() }) else null,
+                onStartSelection = if (state.deletion.available) ({ ride ->
+                    deletionSelection = setOf(ride.favoriteSource())
+                }) else null,
                 onDelete = if (state.deletion.available) owner::requestRideDeletion else null,
                 cardStats = state.cardStats, selection = selection, onToggleSelection = { ride ->
                     deletionSelection?.let { current ->

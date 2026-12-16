@@ -6,6 +6,7 @@ package ru.sodovaya.volty.presentation.history
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,12 +45,18 @@ fun HistoryRideCard(text: HistoryRideCardText, segments: List<HistoryMapSegment>
     onClick: () -> Unit, modifier: Modifier = Modifier, previewLoading: Boolean = false,
     previewPartial: Boolean = false, previewError: Boolean = false, statsError: Boolean = false, onRetry: () -> Unit = {},
     image: HistoryPreviewImage? = null, onDelete: (() -> Unit)? = null,
-    enabled: Boolean = true, checked: Boolean? = null, onToggleSelection: () -> Unit = {}) {
+    enabled: Boolean = true, checked: Boolean? = null, onToggleSelection: () -> Unit = {}, onLongClick: (() -> Unit)? = null) {
     val accent = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
     val hasRoute = hasPreviewRoute(segments)
     val showRoute = hasRoute && !previewLoading && !previewError
     val cardShape = RoundedCornerShape(20.dp)
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = cardShape,
+    val longClickLabel = onLongClick?.let { stringResource(Res.string.history_rides_select) }
+    Surface(modifier = modifier.fillMaxWidth().clip(cardShape).combinedClickable(
+        enabled = enabled,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onLongClickLabel = longClickLabel,
+    ), shape = cardShape,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f)
             else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.42f) else Color.Transparent)) {

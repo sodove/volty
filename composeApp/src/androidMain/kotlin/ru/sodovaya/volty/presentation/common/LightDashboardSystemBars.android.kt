@@ -18,15 +18,13 @@ actual fun SyncLightDashboardSystemBars(darkTheme: Boolean) {
     DisposableEffect(view) {
         val oldStatusColor = window.statusBarColor
         val oldNavigationColor = window.navigationBarColor
-        val oldLightStatusBars = controller.isAppearanceLightStatusBars
-        val oldLightNavigationBars = controller.isAppearanceLightNavigationBars
         val oldStatusContrast = if (Build.VERSION.SDK_INT >= 29) window.isStatusBarContrastEnforced else false
         val oldNavigationContrast = if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced else false
         onDispose {
             window.statusBarColor = oldStatusColor
             window.navigationBarColor = oldNavigationColor
-            controller.isAppearanceLightStatusBars = oldLightStatusBars
-            controller.isAppearanceLightNavigationBars = oldLightNavigationBars
+            // VoltyTheme owns icon contrast. On activity recreation the old flags can
+            // still reflect Android's theme before Volty applies the rider's choice.
             if (Build.VERSION.SDK_INT >= 29) {
                 window.isStatusBarContrastEnforced = oldStatusContrast
                 window.isNavigationBarContrastEnforced = oldNavigationContrast

@@ -36,12 +36,8 @@ internal fun historyCardRetryVisible(rideId: String, previews: HistoryPreviewsSt
 internal fun historyCardStatsRetryOnly(rideId: String, previews: HistoryPreviewsState, cardStats: HistoryCardStatsState): Boolean =
     historyCardRetryVisible(rideId, previews, cardStats) && rideId !in previews.errors
 
-/** A single position (including repeated stationary fixes) has no route to draw.
- * Never bridge separate GPS segments just to manufacture a line. */
-internal fun hasPreviewRoute(segments: List<HistoryMapSegment>): Boolean = segments.any { segment ->
-    val first = segment.fixes.firstOrNull() ?: return@any false
-    segment.fixes.any { it.lat != first.lat || it.lon != first.lon }
-}
+/** A thumbnail is available whenever the ride has any GPS fix, including stationary fixes. */
+internal fun hasPreviewRoute(segments: List<HistoryMapSegment>): Boolean = segments.any { it.fixes.isNotEmpty() }
 
 /** Paged recorded catalog. Preview ownership stays with the caller; drawing a
  * row never starts a route/series query or allocates a native map.
@@ -55,7 +51,7 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
     previewRevision: Long = 0, onVisibleImagesChanged: (List<HistoryPreviewImageKey>) -> Unit = {},
     onDelete: ((HistoryRide) -> Unit)? = null, cardStats: HistoryCardStatsState = HistoryCardStatsState(),
     selection: Set<HistoryFavoriteSource>? = null, onToggleSelection: (HistoryRide) -> Unit = {},
-    onStartSelection: (() -> Unit)? = null) {
+    onStartSelection: ((HistoryRide) -> Unit)? = null) {
     val zone = TimeZone.currentSystemDefault()
     val latestVisible by rememberUpdatedState(onVisibleChanged)
     val latestImages by rememberUpdatedState(onVisibleImagesChanged)
@@ -83,19 +79,15 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
         }
     }
     DisposableEffect(Unit) { onDispose { latestVisible(emptyList()); latestImages(emptyList()) } }
+    val refresh: @Composable () -> Unit = {
+        IconButton(onClick = onRefresh, enabled = !state.refreshing && !state.loadingOlder) {
+            Icon(Icons.Default.Refresh, stringResource(Res.string.history_refresh))
+        }
+    }
     Column(modifier) {
     LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (selection == null) item("refresh") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                if (onStartSelection != null && state.rides.any(::canRequestRideDeletion)) {
-                    TextButton(onClick = onStartSelection, modifier = Modifier.weight(1f, fill = false)) {
-                        Text(stringResource(Res.string.history_rides_select))
-                    }
-                } else Spacer(Modifier.weight(1f))
-                IconButton(onClick = onRefresh, enabled = !state.refreshing && !state.loadingOlder) {
-                    Icon(Icons.Default.Refresh, stringResource(Res.string.history_refresh))
-                }
-            }
+        if (state.rides.isEmpty() && selection == null) item("refresh") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { refresh() }
         }
         if (state.refreshing) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.loaded && state.rides.isEmpty() && state.error == null) item("empty") {
@@ -126,8 +118,14 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
                 HistoryRideStatus.INTERRUPTED -> Res.string.history_interrupted
                 HistoryRideStatus.COMPLETED -> Res.string.history_completed
             })
-            if (groupStart) Text("$date  ·  $vehicle", Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (groupStart) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$date  ·  $vehicle", Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Keep the first group at the same offset when entering or leaving selection.
+                if (index == 0) Box(Modifier.size(48.dp)) {
+                    if (selection == null) refresh()
+                }
+            }
             HistoryRideCard(HistoryRideCardText(listOfNotNull(time ?: date, duration).joinToString("  ·  "),
                 status, null,
                 cardStats.stats[ride.id]?.maxDuty?.let { stringResource(Res.string.history_card_max_duty, historyCardMark(it) + it.text()) }),
@@ -139,7 +137,8 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
                     renderKeys[ride.id] != null && previewImages.renderKeys[ride.id] == renderKeys[ride.id]
                 }, onDelete = onDelete?.takeIf { selection == null && selectable }?.let { action -> { action(ride) } },
                 enabled = selection == null || selectable, checked = checked,
-                onToggleSelection = { onToggleSelection(ride) })
+                onToggleSelection = { onToggleSelection(ride) },
+                onLongClick = onStartSelection?.takeIf { selection == null && selectable }?.let { select -> { select(ride) } })
         }
         if (state.error != null) item("error") {
             Text(stringResource(Res.string.history_load_error), color = MaterialTheme.colorScheme.error)

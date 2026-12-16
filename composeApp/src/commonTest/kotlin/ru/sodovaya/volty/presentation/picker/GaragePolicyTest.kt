@@ -1,10 +1,16 @@
 package ru.sodovaya.volty.presentation.picker
 
-import kotlinx.datetime.TimeZone
-import ru.sodovaya.volty.domain.model.*
 import kotlin.test.*
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import ru.sodovaya.volty.domain.history.*
+import ru.sodovaya.volty.domain.model.*
+import ru.sodovaya.volty.presentation.history.HistoryTotal
+import ru.sodovaya.volty.presentation.history.HistoryTotalKind
+import ru.sodovaya.volty.presentation.vehicle.VehicleBatterySnapshot
+import ru.sodovaya.volty.presentation.vehicle.VehicleGlance
+import ru.sodovaya.volty.presentation.vehicle.VehicleReading
 
 @OptIn(ExperimentalTime::class)
 class GaragePolicyTest {
@@ -37,5 +43,40 @@ class GaragePolicyTest {
         assertEquals(GarageWhen.Yesterday(23, 50), garageWhen(10 * day - 10 * 60_000, now, utc), "twenty minutes ago is still yesterday")
         assertEquals(GarageWhen.DaysAgo(6), garageWhen(4 * day, now, utc))
         assertEquals(GarageWhen.Date(3, 1), garageWhen(2 * day, now, utc))
+    }
+
+    @Test fun compoundHeadingKeepsTheOriginalAndPlainNamesAreNotDuplicated() {
+        assertEquals(GarageHeading("Bumble", "Bumble_history_wheel"), garageHeading("Bumble_history_wheel"))
+        for (name in listOf("My Bike", "ET Max", "_wheel", "A_1", "Wheel_")) {
+            assertEquals(GarageHeading(name), garageHeading(name))
+        }
+    }
+
+    private fun glance(vararg readings: VehicleReading): VehicleGlance {
+        val ride = HistoryRide("r", "v", HistoryTick(1000L, 0, 0), HistoryTick(90_000_000L, 100, 0), HistoryRideStatus.COMPLETED)
+        val snapshot = if (readings.isEmpty()) null else VehicleBatterySnapshot("B", readings.toList(), 89_000_000L, sourceId = "pack")
+        return VehicleGlance(ride, snapshot, listOf(HistoryTotal(HistoryTotalKind.DISTANCE_KM, 8.0)))
+    }
+
+    @Test fun latestBatterySamplesDetermineTheDateAndTheTwoPrimaryMetrics() {
+        val model = glance(
+            VehicleReading("voltage_v", 83.3, HistoryUnit.VOLT),
+            VehicleReading("battery_temperature_c", 0.0, HistoryUnit.CELSIUS),
+            VehicleReading("soc_percent", 94.0, HistoryUnit.PERCENT)
+        ).garageSummary()
+        assertEquals(89_000_000L, model.atMillis)
+        assertEquals(listOf(
+            GarageMetric.Battery(VehicleReading("soc_percent", 94.0, HistoryUnit.PERCENT)),
+            GarageMetric.Battery(VehicleReading("battery_temperature_c", 0.0, HistoryUnit.CELSIUS)),
+        ), model.metrics)
+        assertTrue(model.hasBatteryData)
+    }
+
+    @Test fun missingChargeDoesNotBecomeZeroOrMakeARideTotalLookLikeABatteryReading() {
+        val model = glance(VehicleReading("soc_percent", Double.NaN, HistoryUnit.PERCENT),
+            VehicleReading("voltage_v", 79.0, HistoryUnit.VOLT)).garageSummary()
+        assertEquals(listOf(GarageMetric.Battery(VehicleReading("voltage_v", 79.0, HistoryUnit.VOLT))), model.metrics)
+        val distance = GarageMetric.Ride(HistoryTotal(HistoryTotalKind.DISTANCE_KM, 8.0))
+        assertEquals(GarageSummary(1000L, listOf(distance)), glance().garageSummary())
     }
 }
