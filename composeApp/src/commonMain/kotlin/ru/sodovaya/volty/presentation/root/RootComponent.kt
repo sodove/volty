@@ -154,7 +154,8 @@ sealed class Config {
     @Serializable data object Dashboard : Config()
     @Serializable data class PackDetail(val packIndex: Int) : Config()
     @Serializable data class SetupWizard(
-        val prefillFromActiveConnection: Boolean = true
+        val prefillFromActiveConnection: Boolean = true,
+        val startSimple: Boolean = false
     ) : Config()
     @Serializable data class VehicleEdit(
         val vehicleId: String?,
@@ -757,6 +758,35 @@ class DefaultRootComponent(
         scope.launch { resolveStartDestination() }
     }
 
+    private fun createPicker(
+        context: ComponentContext,
+        mode: String,
+        onAdd: () -> Unit,
+        onBack: () -> Unit,
+    ): PickerComponent =
+        DefaultPickerComponent(
+            componentContext = context,
+            mode = mode,
+            bmsRepository = get(),
+            vehicleRepository = get(),
+            onConnectedKnown = { replaceAll(homeConfig()) },
+            onConnectedForEdit = { vehicleId -> replaceAll(Config.VehicleEdit(vehicleId)) },
+            onConnectedGuestNoSave = { replaceAll(homeConfig()) },
+            onAddNewBatteryRequested = onAdd,
+            onDemoConnected = { replaceAll(homeConfig()) },
+            onOpenSavedRequested = { seed ->
+                goTo(Config.VehicleOverview(seed.vehicle.id)) { pendingOverviewSeed = seed }
+            },
+            onConnectSavedRequested = { id -> replaceAll(Config.AutoConnect(id)) },
+            loadGlances = if (mode != "cold") null else { ids ->
+                val reader = vehicleHistoryReader()
+                reader.newestRides(ids, perVehicle = 1).mapNotNull { (id, rides) ->
+                    rides.firstOrNull()?.let { ride -> id to reader.glance(ride) }
+                }.toMap()
+            },
+            onCancelled = onBack
+        )
+
     @OptIn(DelicateDecomposeApi::class)
     private fun createChild(config: Config, context: ComponentContext): RootComponent.Child =
         when (config) {
@@ -768,7 +798,7 @@ class DefaultRootComponent(
                     // The full draft wizard remains available from the picker
                     // for riders who need to configure a multi-source vehicle.
                     onAddBatteryRequested = {
-                        replaceAll(Config.Picker(mode = "add"))
+                        goTo(Config.SetupWizard(prefillFromActiveConnection = false, startSimple = true))
                     },
                     onQuickConnectRequested = { replaceAll(Config.Picker(mode = "guest")) },
                     onTryDemoRequested = { profile -> startDemo(profile) }
@@ -808,33 +838,9 @@ class DefaultRootComponent(
                 )
             )
             is Config.Picker -> RootComponent.Child.Picker(
-                DefaultPickerComponent(
-                    componentContext = context,
-                    mode = config.mode,
-                    bmsRepository = get(),
-                    vehicleRepository = get(),
-                    onConnectedKnown = { replaceAll(homeConfig()) },
-                    onConnectedForEdit = { vehicleId -> replaceAll(Config.VehicleEdit(vehicleId)) },
-                    onConnectedGuestNoSave = { replaceAll(homeConfig()) },
-                    // The picker is the short add flow. Its advanced action
-                    // enters the draft-owned setup wizard when a rider needs
-                    // multiple controllers, batteries, or CAN wiring.
-                    onAddNewBatteryRequested = {
-                        goTo(Config.SetupWizard(prefillFromActiveConnection = false))
-                    },
-                    onDemoConnected = { replaceAll(homeConfig()) },
-                    onOpenSavedRequested = { seed ->
-                        goTo(Config.VehicleOverview(seed.vehicle.id)) { pendingOverviewSeed = seed }
-                    },
-                    onConnectSavedRequested = { id -> replaceAll(Config.AutoConnect(id)) },
-                    loadGlances = { ids ->
-                        val reader = vehicleHistoryReader()
-                        reader.newestRides(ids, perVehicle = 1).mapNotNull { (id, rides) ->
-                            rides.firstOrNull()?.let { ride -> id to reader.glance(ride) }
-                        }.toMap()
-                    },
-                    onCancelled = { nav.pop() }
-                )
+                createPicker(context, config.mode,
+                    onAdd = { goTo(Config.SetupWizard(prefillFromActiveConnection = false)) },
+                    onBack = { nav.pop() })
             )
             is Config.Ride -> RootComponent.Child.Ride(
                 DefaultRideDashboardComponent(
@@ -888,6 +894,10 @@ class DefaultRootComponent(
                 RootComponent.Child.SetupWizard(
                     DefaultSetupWizardComponent(
                         componentContext = context,
+                        startSimple = config.startSimple,
+                        simplePicker = { child, onAdvanced, onBack ->
+                            createPicker(child, "add", onAdvanced, onBack)
+                        },
                         initialDraft = prefillVehicle?.let(::draftOf) ?: VehicleDraft(),
                         initialName = initialName,
                         scanAll = bmsRepository::scanAll,
@@ -901,7 +911,10 @@ class DefaultRootComponent(
                         rememberDeviceType = vehicleRepository::rememberDeviceType,
                         connectVehicle = bmsRepository::connect,
                         onSkipToEditor = ::openEditorFromWizard,
-                        onCancelled = ::leaveActiveSetupWizard,
+                        onCancelled = {
+                            if (config.startSimple && stack.value.items.size > 1) nav.pop()
+                            else leaveActiveSetupWizard()
+                        },
                         onShowVehicleList = { replaceAll(Config.Picker(mode = "cold")) },
                         onConnected = { replaceAll(homeConfig()) }
                     )
@@ -933,7 +946,7 @@ class DefaultRootComponent(
                         // (controller-only) active connection simply prefills
                         // nothing instead of throwing.
                         seed = seed?.let {
-                            VehicleEditSeed(it.draft, it.name, it.iconKey, it.secondaryGauge, it.topology)
+                            VehicleEditSeed(it.draft, it.name, it.vehicleType, it.secondaryGauge, it.topology)
                         },
                         prefilledBmsType = prefillVehicle?.bmsTypeOrNull,
                         prefilledBmsAddress = prefillVehicle?.bmsAddressOrNull,

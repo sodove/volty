@@ -47,7 +47,8 @@ CREATE TABLE VehicleRow (
     notifyKinds              TEXT,             -- comma-separated NotifyKind names; NULL = never chosen (defaults apply), '' = none. See 25.sqm.
     pwmAlarmThresholdPercent INTEGER,          -- the wheel's own PWM alarm threshold; NULL = default 80. See 26.sqm.
     pwmManualKmh             REAL,             -- rider-typed free-spin speed; NULL = none (needs pwmManualVolts too)
-    pwmManualVolts           REAL              -- rider-typed pack voltage at that free-spin speed
+    pwmManualVolts           REAL,             -- rider-typed pack voltage at that free-spin speed
+    vehicleType              TEXT              -- VehicleType name. NULL only for profiles predating 31.
 );
 
 CREATE INDEX VehicleRow_pinned_recent ON VehicleRow(isPinned DESC, lastConnectedAt DESC, createdAt DESC);
@@ -69,7 +70,7 @@ INSERT OR REPLACE INTO VehicleRow(
     autoVolumeEnabled, autoVolumeMinPercent, autoVolumeMaxPercent,
     autoVolumeMinSpeedKmh, autoVolumeMaxSpeedKmh, autoVolumeDeadbandKmh,
     capacityValue, capacityUnit, notifyKinds,
-    pwmAlarmThresholdPercent, pwmManualKmh, pwmManualVolts
+    pwmAlarmThresholdPercent, pwmManualKmh, pwmManualVolts, vehicleType
 ) VALUES (
     :id, :name, :iconKey, :topology, :chemistry, :averagingWindowMin,
     :cellHighV, :cellLowV, :cellDeltaMv, :temperatureWarnC, :temperatureHighC, :socLowPercent, :socCutoffPercent,
@@ -80,7 +81,7 @@ INSERT OR REPLACE INTO VehicleRow(
     :autoVolumeEnabled, :autoVolumeMinPercent, :autoVolumeMaxPercent,
     :autoVolumeMinSpeedKmh, :autoVolumeMaxSpeedKmh, :autoVolumeDeadbandKmh,
     :capacityValue, :capacityUnit, :notifyKinds,
-    :pwmAlarmThresholdPercent, :pwmManualKmh, :pwmManualVolts
+    :pwmAlarmThresholdPercent, :pwmManualKmh, :pwmManualVolts, :vehicleType
 );
 
 delete:

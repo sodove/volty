@@ -28,6 +28,7 @@ import ru.sodovaya.volty.domain.model.PackState
 import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.domain.repository.CanDiscovery
 import ru.sodovaya.volty.domain.repository.DiscoveredDevice
 import ru.sodovaya.volty.domain.stats.PackAggregator
@@ -91,6 +92,7 @@ class SetupWizardComponentTest {
         skipped: MutableList<WizardHandoff> = mutableListOf()
     ) = DefaultSetupWizardComponent(
         componentContext = DefaultComponentContext(LifecycleRegistry()),
+        simplePicker = { _, _, _ -> error("advanced setup opened the simple picker") },
         initialDraft = initialDraft,
         initialName = initialName,
         scanAll = { scan },
@@ -125,10 +127,10 @@ class SetupWizardComponentTest {
     fun `the four decisions are ordered and review is unreachable without a source`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        assertIs<SetupWizardComponent.Child.WhatAreWeBuilding>(c.stack.value.active.instance)
+        assertIs<SetupWizardComponent.Child.Mode>(c.stack.value.active.instance)
 
-        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onNext()
+        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         assertIs<SetupWizardComponent.Child.Controllers>(c.stack.value.active.instance)
 
         val controllers = (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
@@ -149,24 +151,20 @@ class SetupWizardComponentTest {
     }
 
     @Test
-    fun `archetypes set presentation defaults`() = runTest {
+    fun `vehicle type in review never edits the wiring or instrument preference`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val expected = mapOf(
-            VehicleArchetype.WHEEL to ("unicycle" to SecondaryGauge.DUTY),
-            VehicleArchetype.SCOOTER to ("scooter" to SecondaryGauge.BATTERY),
-            VehicleArchetype.BICYCLE to ("ebike" to SecondaryGauge.BATTERY),
-            VehicleArchetype.CUSTOM to ("generic" to SecondaryGauge.DUTY)
-        )
-
-        expected.forEach { (archetype, defaults) ->
-            val c = component()
-            val what =
-                (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-            what.onArchetypeSelected(archetype)
-
-            assertEquals(archetype, c.state.value.archetype)
-            assertEquals(defaults.first, c.state.value.iconKey, "$archetype icon")
-            assertEquals(defaults.second, c.state.value.secondaryGauge, "$archetype gauge")
+        val draft = VehicleDraft().addController(ControllerType.VESC, "VE:01", "VESC")
+        val c = component(initialDraft = draft, initialName = "Bike")
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
+        (active(c) as SetupWizardComponent.Child.Controllers).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Battery).component.onNoBattery()
+        val review = (active(c) as SetupWizardComponent.Child.Review).component
+        val before = c.state.value
+        VehicleType.entries.forEach { type ->
+            review.onVehicleTypeChanged(type)
+            assertEquals(type, c.state.value.vehicleType)
+            assertEquals(before.draft, c.state.value.draft)
+            assertEquals(before.secondaryGauge, c.state.value.secondaryGauge)
         }
     }
 
@@ -180,8 +178,8 @@ class SetupWizardComponentTest {
             controllerType = ControllerType.BEGODE
         )
         val c = component(scan = flowOf(wheel))
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         advanceUntilIdle()
 
         val controllers =
@@ -212,8 +210,8 @@ class SetupWizardComponentTest {
             bmsType = BmsType.LEAPERKIM
         )
         val c = component(scan = flowOf(wheel))
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         advanceUntilIdle()
 
         val controllers =
@@ -232,8 +230,8 @@ class SetupWizardComponentTest {
     fun `back and forward keep the exact parent owned draft`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onNext()
+        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         val controllers = (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
             device("VE:01", "VESC", controllerType = ControllerType.VESC),
@@ -257,14 +255,14 @@ class SetupWizardComponentTest {
     fun `leaving controller search stops its live scan`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component(scan = flowOf(device("VE:01", "VESC", controllerType = ControllerType.VESC)))
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component.onAdvanced()
         advanceUntilIdle()
         assertTrue(c.state.value.scanning)
         assertEquals(1, c.state.value.scannedDevices.size)
 
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component.onBack()
 
-        assertIs<SetupWizardComponent.Child.WhatAreWeBuilding>(c.stack.value.active.instance)
+        assertIs<SetupWizardComponent.Child.Mode>(c.stack.value.active.instance)
         assertFalse(c.state.value.scanning)
         assertEquals(emptyList(), c.state.value.scannedDevices)
     }
@@ -273,7 +271,7 @@ class SetupWizardComponentTest {
     fun `skipping battery after adding a controller leaves a valid draft`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component.onAdvanced()
         val controllers = (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
             device("VE:01", "VESC", controllerType = ControllerType.VESC),
@@ -296,8 +294,8 @@ class SetupWizardComponentTest {
             .addController(ControllerType.VESC, "VE:01", "VESC")
             .addPack(BmsType.ANT_BMS, "AN:01", "ANT")
         val c = component(initialDraft = initial)
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers)
             .component.onNext()
 
@@ -318,8 +316,8 @@ class SetupWizardComponentTest {
         val can = FakeCanDiscovery(Result.success(listOf(21)))
         val live = MutableStateFlow(setOf("HU:01"))
         val c = component(canDiscovery = can, liveAddresses = live)
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         advanceUntilIdle()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
@@ -375,8 +373,8 @@ class SetupWizardComponentTest {
     fun `the wizard can remove its last mistaken source and return to an empty draft`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
@@ -400,12 +398,11 @@ class SetupWizardComponentTest {
     }
 
     @Test
-    fun `scooter is only a hint and battery stage still accepts a second battery`() = runTest {
+    fun `advanced setup accepts a second battery without a body preset`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onArchetypeSelected(VehicleArchetype.SCOOTER)
-        what.onNext()
+        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component.onNoController()
         val battery = (c.stack.value.active.instance as SetupWizardComponent.Child.Battery).component
 
@@ -418,7 +415,7 @@ class SetupWizardComponentTest {
             ScannedAdd.BATTERY
         )
 
-        assertEquals(VehicleArchetype.SCOOTER, c.state.value.archetype)
+        assertEquals(VehicleType.OTHER, c.state.value.vehicleType)
         assertEquals(listOf("AN:01", "AN:02"), c.state.value.draft.packs.map { it.address })
     }
 
@@ -426,8 +423,8 @@ class SetupWizardComponentTest {
     fun `battery wiring is asked only after the draft has a second pack`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
@@ -451,8 +448,8 @@ class SetupWizardComponentTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val saved = mutableListOf<Vehicle>()
         val c = component(saved = saved)
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onNoController()
@@ -486,8 +483,8 @@ class SetupWizardComponentTest {
     fun `a separate BMS exit creates a second BLE link`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
@@ -514,8 +511,8 @@ class SetupWizardComponentTest {
             it.copy(derivedBattery = DerivedBatteryChoice.OFF)
         }
         val c = component(initialDraft = explicitlyDisabled)
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onNext()
@@ -535,8 +532,8 @@ class SetupWizardComponentTest {
     fun `controller-derived exit is unreachable without a controller`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers)
             .component.onNoController()
 
@@ -560,8 +557,8 @@ class SetupWizardComponentTest {
             controllerType = ControllerType.BEGODE
         )
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers)
             .component.onNoController()
 
@@ -584,8 +581,8 @@ class SetupWizardComponentTest {
             controllerType = ControllerType.BEGODE
         )
         val c = component()
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(wheel, ScannedAdd.CONTROLLER)
@@ -607,9 +604,8 @@ class SetupWizardComponentTest {
         val battery = device("AN:02", "ANT", bmsType = BmsType.ANT_BMS)
         val c = component(saved = saved, scan = flowOf(controller, battery))
 
-        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onArchetypeSelected(VehicleArchetype.BICYCLE)
-        what.onNext()
+        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         advanceUntilIdle()
         assertEquals(listOf(controller, battery), c.state.value.scannedDevices)
         assertEquals(emptyList(), saved)
@@ -625,6 +621,7 @@ class SetupWizardComponentTest {
         assertEquals(emptyList(), saved)
 
         val review = (c.stack.value.active.instance as SetupWizardComponent.Child.Review).component
+        review.onVehicleTypeChanged(VehicleType.BICYCLE)
         review.onNameChanged("Bike")
         review.onSave()
         advanceUntilIdle()
@@ -650,8 +647,8 @@ class SetupWizardComponentTest {
                 saved += vehicle
             }
         )
-        (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (c.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         val controllers =
             (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(
@@ -688,9 +685,8 @@ class SetupWizardComponentTest {
     fun `the established root guard reveals a dirty wizard and dismissal restores its draft`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component()
-        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onArchetypeSelected(VehicleArchetype.SCOOTER)
-        what.onNext()
+        val what = (c.stack.value.active.instance as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers).component
             .onAddScannedDevice(
                 device("VE:42", "Unsaved controller", controllerType = ControllerType.VESC),
@@ -708,7 +704,7 @@ class SetupWizardComponentTest {
         )
 
         assertEquals(listOf(0), revealed)
-        assertTrue(c.state.value.discardPrompt)
+        assertEquals(SetupWizardComponent.ExitPrompt.DISCARD, c.state.value.exitPrompt)
         assertFalse(destroyed)
         c.onDiscardDismissed()
         assertEquals(exactDraft, c.state.value.draft)
@@ -731,6 +727,7 @@ class SetupWizardComponentTest {
                 if (config is Config.SetupWizard) {
                     DefaultSetupWizardComponent(
                         componentContext = childContext,
+                        simplePicker = { _, _, _ -> error("unexpected simple picker") },
                         scanAll = { emptyFlow() },
                         saveVehicle = {},
                         onCancelled = { leaveSetupWizard(navigation, Config.Dashboard) },
@@ -743,8 +740,8 @@ class SetupWizardComponentTest {
             }
         )
         val wizard = stack.value.active.instance as DefaultSetupWizardComponent
-        (wizard.stack.value.active.instance as SetupWizardComponent.Child.WhatAreWeBuilding)
-            .component.onNext()
+        (wizard.stack.value.active.instance as SetupWizardComponent.Child.Mode)
+            .component.onAdvanced()
         (wizard.stack.value.active.instance as SetupWizardComponent.Child.Controllers)
             .component.onAddScannedDevice(
                 device("VE:42", "Unsaved controller", controllerType = ControllerType.VESC),
@@ -753,7 +750,7 @@ class SetupWizardComponentTest {
         val exactDraft = wizard.state.value.draft
 
         wizard.onCancel()
-        assertTrue(wizard.state.value.discardPrompt)
+        assertEquals(SetupWizardComponent.ExitPrompt.KEEP_DRAFT, wizard.state.value.exitPrompt)
         wizard.onDiscardConfirmed()
 
         assertEquals(Config.Dashboard, stack.value.active.configuration)
@@ -797,9 +794,8 @@ class SetupWizardComponentTest {
         val skipped = mutableListOf<WizardHandoff>()
         val c = component(saved = saved, skipped = skipped, scan = flowOf(vescScan, antScan))
 
-        val what = (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component
-        what.onArchetypeSelected(VehicleArchetype.SCOOTER)
-        what.onNext()
+        val what = (active(c) as SetupWizardComponent.Child.Mode).component
+        what.onAdvanced()
         advanceUntilIdle()
 
         val controllers = (active(c) as SetupWizardComponent.Child.Controllers).component
@@ -816,12 +812,14 @@ class SetupWizardComponentTest {
         battery.onNext()
 
         val review = (active(c) as SetupWizardComponent.Child.Review).component
+        review.onVehicleTypeChanged(VehicleType.SCOOTER)
         review.onNameChanged("Scooter")
         review.onSave()
         advanceUntilIdle()
 
         val vehicle = saved.single()
         assertEquals("Scooter", vehicle.name)
+        assertEquals(VehicleType.SCOOTER, vehicle.vehicleType)
         assertEquals(listOf("VE:01"), vehicle.controllers.map { it.address })
         assertEquals(ControllerType.VESC, vehicle.controllers.single().controllerType)
         assertEquals(listOf("AN:02"), vehicle.packs.map { it.bmsAddress })
@@ -837,7 +835,7 @@ class SetupWizardComponentTest {
             scanStarts++
             emit(antScan)
         })
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         advanceUntilIdle()
         assertEquals(1, scanStarts)
 
@@ -884,7 +882,7 @@ class SetupWizardComponentTest {
                 emit(antScan)
             }
         )
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         (active(c) as SetupWizardComponent.Child.Controllers).component.onNext()
         advanceUntilIdle()
         val startsBefore = scanStarts
@@ -915,14 +913,15 @@ class SetupWizardComponentTest {
             .addPack(BmsType.ANT_BMS, "AN:02", "ANT")
         val c = component(saved = saved, skipped = skipped, initialDraft = seed, initialName = "Bike")
 
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onSkip()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
+        (active(c) as SetupWizardComponent.Child.Controllers).component.onSkip()
 
         val handoff = skipped.single()
         assertEquals(seed, handoff.draft, "the editor gets the very same draft")
         assertEquals("Bike", handoff.name)
-        assertEquals("generic", handoff.iconKey, "skip means a custom vehicle")
+        assertEquals(VehicleType.OTHER, handoff.vehicleType)
         assertEquals(emptyList(), saved, "nothing is written by leaving the wizard")
-        assertIs<SetupWizardComponent.Child.WhatAreWeBuilding>(active(c), "the wizard itself did not walk on")
+        assertIs<SetupWizardComponent.Child.Controllers>(active(c), "the wizard itself did not walk on")
     }
 
     @Test
@@ -942,18 +941,19 @@ class SetupWizardComponentTest {
             saved = saved,
             initialDraft = VehicleDraft().addController(ControllerType.VESC, "VE:01", "VESC")
         )
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         (active(c) as SetupWizardComponent.Child.Controllers).component.onNext()
         (active(c) as SetupWizardComponent.Child.Battery).component.onNoBattery()
         val review = (active(c) as SetupWizardComponent.Child.Review).component
 
         assertFalse(c.state.value.canSave, "no name, no Save")
+        review.onVehicleTypeChanged(VehicleType.SCOOTER)
         review.onNameChanged("Scooter")
-        review.onIconChanged("scooter")
         assertTrue(c.state.value.canSave)
         review.onSave()
         advanceUntilIdle()
 
+        assertEquals(VehicleType.SCOOTER, saved.single().vehicleType)
         assertEquals("scooter", saved.single().iconKey)
         assertEquals("Scooter", saved.single().name)
     }
@@ -965,7 +965,7 @@ class SetupWizardComponentTest {
         val near = device("NE:02", "Near", controllerType = ControllerType.VESC, rssi = -40)
         val mid = device("MI:03", "Mid", controllerType = ControllerType.VESC, rssi = -60)
         val c = component(scan = flowOf(far, near, mid, far.copy(rssi = -55)))
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         advanceUntilIdle()
 
         val rows = (active(c) as SetupWizardComponent.Child.Controllers).component.scanRows
@@ -984,13 +984,12 @@ class SetupWizardComponentTest {
 
     private fun stateOf(draft: VehicleDraft): SetupWizardComponent.State {
         val values = SetupWizardComponent.EditableValues(
-            VehicleArchetype.CUSTOM, "", "generic", SecondaryGauge.DUTY, PackTopology.PARALLEL,
+            "", VehicleType.OTHER, SecondaryGauge.DUTY, PackTopology.PARALLEL,
             draft.persistableValues()
         )
         return SetupWizardComponent.State(
-            archetype = VehicleArchetype.CUSTOM,
             name = "",
-            iconKey = "generic",
+            vehicleType = VehicleType.OTHER,
             secondaryGauge = SecondaryGauge.DUTY,
             draft = draft,
             issues = validate(draft),
@@ -1008,7 +1007,7 @@ class SetupWizardComponentTest {
             emit(vescScan)
             emit(second)
         })
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         advanceUntilIdle()
         val controllers = (active(c) as SetupWizardComponent.Child.Controllers).component
         controllers.onAddScannedDevice(vescScan, ScannedAdd.CONTROLLER)
@@ -1029,7 +1028,7 @@ class SetupWizardComponentTest {
     fun `theBatteryStageCanStillAddAnyRole`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component(scan = flowOf(vescScan, antScan))
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         (active(c) as SetupWizardComponent.Child.Controllers).component.onNoController()
         val battery = (active(c) as SetupWizardComponent.Child.Battery).component
         assertFalse(c.state.value.scanning)
@@ -1050,7 +1049,7 @@ class SetupWizardComponentTest {
         val c = component(
             initialDraft = VehicleDraft().addController(ControllerType.VESC, "VE:01", "VESC")
         )
-        (active(c) as SetupWizardComponent.Child.WhatAreWeBuilding).component.onNext()
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
         (active(c) as SetupWizardComponent.Child.Controllers).component.onNext()
         val battery = (active(c) as SetupWizardComponent.Child.Battery).component
 
@@ -1082,7 +1081,7 @@ class SetupWizardComponentTest {
         assertTrue(top != buried, "an equal config would let Decompose retain the buried editor and never build the seed one")
         assertTrue(buried in after, "the buried editor is untouched")
 
-        val handoff = WizardHandoff(VehicleDraft(), "x", "generic", SecondaryGauge.DUTY, PackTopology.PARALLEL)
+        val handoff = WizardHandoff(VehicleDraft(), "x", VehicleType.OTHER, SecondaryGauge.DUTY, PackTopology.PARALLEL)
         val seeds = mutableMapOf("seed-1" to handoff)
         assertEquals(null, consumeEditorSeed(seeds, buried), "a plain new-vehicle editor gets no seed")
         assertEquals(1, seeds.size)

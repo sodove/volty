@@ -135,7 +135,7 @@ fun DashboardScreen(
             name = vehicle?.name ?: stringResource(Res.string.no_battery),
             statusText = statusLabel,
             statusColor = statusColor,
-            iconKey = vehicle?.iconKey,
+            iconKey = vehicle?.vehicleType?.iconKey,
             onClick = component::onPillClicked
         )
         // BMS faults — only shown when non-empty so the dashboard isn't cluttered

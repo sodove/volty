@@ -286,7 +286,7 @@ fun RideDashboardScreen(
                 name = vehicle?.name ?: stringResource(Res.string.no_battery),
                 statusText = statusLabel,
                 statusColor = statusColor,
-                iconKey = vehicle?.iconKey,
+                iconKey = vehicle?.vehicleType?.iconKey,
                 onClick = component::onPillClicked
             )
         }

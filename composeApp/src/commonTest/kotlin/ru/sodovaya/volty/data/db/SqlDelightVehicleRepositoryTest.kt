@@ -9,6 +9,7 @@ import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.domain.model.Pack
 import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.domain.model.singlePackVehicle
 import ru.sodovaya.volty.domain.model.bmsTypeOrNull
 import ru.sodovaya.volty.domain.repository.DeviceTypeMemory
@@ -57,6 +58,29 @@ class SqlDelightVehicleRepositoryTest {
         assertEquals("Stealth", got.name)
         assertEquals(BmsType.JK_BMS, got.bmsTypeOrNull)
         assertEquals(Chemistry.LI_ION_NMC, got.chemistry)
+    }
+
+    @Test
+    fun `explicit vehicle type wins over the legacy icon and survives reopening the repository`() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        VoltyDatabase.Schema.create(driver)
+        val provider = VoltyDatabaseProvider(driver)
+        val repo = SqlDelightVehicleRepository(provider)
+        val original = v("bike").copy(iconKey = "wheel", vehicleType = VehicleType.MOTORCYCLE)
+        repo.upsert(original)
+        val reopened = SqlDelightVehicleRepository(provider)
+        assertEquals(original, reopened.get(original.id))
+        assertEquals(VehicleType.MOTORCYCLE, reopened.vehicles.first().single().vehicleType)
+        reopened.upsert(original.copy(vehicleType = VehicleType.OTHER))
+        assertEquals(VehicleType.OTHER, repo.get("bike")?.vehicleType)
+    }
+
+    @Test
+    fun `legacy artwork maps to a type and unknown artwork stays neutral`() {
+        assertEquals(VehicleType.BICYCLE, VehicleType.fromLegacyIcon("bicycle"))
+        assertEquals(VehicleType.UNICYCLE, VehicleType.fromLegacyIcon("wheel"))
+        assertEquals(VehicleType.OTHER, VehicleType.fromLegacyIcon("unknown"))
+        for (type in VehicleType.entries) assertEquals(type, VehicleType.fromLegacyIcon(type.iconKey))
     }
 
     @Test
@@ -368,6 +392,7 @@ class SqlDelightVehicleRepositoryTest {
         assertNotNull(got)
         assertEquals("Old Faithful", got.name)
         assertEquals("scooter", got.iconKey)
+        assertEquals(VehicleType.SCOOTER, got.vehicleType)
         assertEquals(PackTopology.PARALLEL, got.topology)
         assertEquals(Chemistry.LIFEPO4, got.chemistry)
         assertEquals(7, got.averagingWindowMin)
@@ -400,6 +425,7 @@ class SqlDelightVehicleRepositoryTest {
         assertNotNull(second)
         assertEquals("Barebones", second.name)
         assertEquals("wheel", second.iconKey)
+        assertEquals(VehicleType.UNICYCLE, second.vehicleType)
         assertEquals(Chemistry.LI_ION_NMC, second.chemistry)
         assertEquals(1, second.packs.size)
         val secondPack = second.packs[0]

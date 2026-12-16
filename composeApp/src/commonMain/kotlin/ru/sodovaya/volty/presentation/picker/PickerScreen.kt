@@ -284,7 +284,7 @@ private fun VehicleRow(vehicle: Vehicle, isConnecting: Boolean, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        VehicleMark(vehicle.iconKey, Modifier.size(38.dp))
+        VehicleMark(vehicle.vehicleType.iconKey, Modifier.size(38.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             // Drop the whole source segment (and its separator) when there is no

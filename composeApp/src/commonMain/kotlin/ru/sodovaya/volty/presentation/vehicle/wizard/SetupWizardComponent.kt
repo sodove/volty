@@ -5,15 +5,21 @@ import com.arkivanov.decompose.DelicateDecomposeApi
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
+import com.arkivanov.decompose.router.stack.navigate
 import com.arkivanov.decompose.router.stack.pop
 import com.arkivanov.decompose.router.stack.push
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.doOnDestroy
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,15 +30,17 @@ import kotlinx.serialization.Serializable
 import ru.sodovaya.volty.domain.model.BmsType
 import ru.sodovaya.volty.domain.model.Chemistry
 import ru.sodovaya.volty.domain.model.ControllerType
+import ru.sodovaya.volty.domain.model.MotorConfigProvenance
 import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
-import ru.sodovaya.volty.domain.model.MotorConfigProvenance
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.domain.repository.CanDiscovery
 import ru.sodovaya.volty.domain.repository.CanScanRefusal
 import ru.sodovaya.volty.domain.repository.CanScanRefusedException
 import ru.sodovaya.volty.domain.repository.DeviceTypeMemory
 import ru.sodovaya.volty.domain.repository.DiscoveredDevice
+import ru.sodovaya.volty.presentation.picker.PickerComponent
 import ru.sodovaya.volty.presentation.picker.ScannedAdd
 import ru.sodovaya.volty.presentation.picker.SourceRole
 import ru.sodovaya.volty.presentation.picker.sourceRole
@@ -59,13 +67,9 @@ import ru.sodovaya.volty.presentation.vehicle.removeSetupPack
 import ru.sodovaya.volty.presentation.vehicle.updateController
 import ru.sodovaya.volty.presentation.vehicle.updatePack
 import ru.sodovaya.volty.presentation.vehicle.validate
-import kotlin.random.Random
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
 
-/** Stage-one hint. It chooses defaults and never filters a later action. */
-enum class VehicleArchetype { WHEEL, SCOOTER, BICYCLE, CUSTOM }
+/** The same quick Bluetooth picker used on first launch, scoped to this wizard stage. */
+typealias SimplePickerFactory = (ComponentContext, onAdvanced: () -> Unit, onBack: () -> Unit) -> PickerComponent
 
 /**
  * The three structurally different answers to "where does the battery come from?"
@@ -93,7 +97,7 @@ enum class BatteryExit {
 data class WizardHandoff(
     val draft: VehicleDraft,
     val name: String,
-    val iconKey: String,
+    val vehicleType: VehicleType,
     val secondaryGauge: SecondaryGauge,
     val topology: PackTopology
 )
@@ -121,6 +125,8 @@ fun batteryScanRows(
 }
 
 interface SetupWizardComponent : DraftExitComponent {
+    enum class ExitPrompt { KEEP_DRAFT, DISCARD, SWITCH_TO_SIMPLE }
+
     val stack: Value<ChildStack<*, Child>>
     val state: StateFlow<State>
 
@@ -129,7 +135,8 @@ interface SetupWizardComponent : DraftExitComponent {
     fun onDiscardDismissed()
 
     sealed interface Child {
-        data class WhatAreWeBuilding(val component: ArchetypeStage) : Child
+        data class Mode(val component: ModeStage) : Child
+        data class Simple(val component: PickerComponent) : Child
         data class Controllers(val component: ControllerStage) : Child
         data class Battery(val component: BatteryStage) : Child
         data class Review(val component: ReviewStage) : Child
@@ -137,9 +144,8 @@ interface SetupWizardComponent : DraftExitComponent {
     }
 
     data class EditableValues(
-        val archetype: VehicleArchetype,
         val name: String,
-        val iconKey: String,
+        val vehicleType: VehicleType,
         val secondaryGauge: SecondaryGauge,
         val topology: PackTopology,
         val draft: PersistableVehicleDraft
@@ -152,9 +158,8 @@ interface SetupWizardComponent : DraftExitComponent {
     )
 
     data class State(
-        val archetype: VehicleArchetype,
         val name: String,
-        val iconKey: String,
+        val vehicleType: VehicleType,
         val secondaryGauge: SecondaryGauge,
         val topology: PackTopology = PackTopology.PARALLEL,
         val batteryExit: BatteryExit? = null,
@@ -173,7 +178,7 @@ interface SetupWizardComponent : DraftExitComponent {
         val advanceBlocked: Boolean = false,
         val saveBlocked: Boolean = false,
         val saving: Boolean = false,
-        val discardPrompt: Boolean = false,
+        val exitPrompt: ExitPrompt? = null,
         val canScanTarget: String? = null,
         val canScan: CanScanState = CanScanState.Idle,
         val savedVehicle: Vehicle? = null,
@@ -182,15 +187,15 @@ interface SetupWizardComponent : DraftExitComponent {
     ) {
         val editableValues: EditableValues
             get() = EditableValues(
-                archetype,
                 name,
-                iconKey,
+                vehicleType,
                 secondaryGauge,
                 topology,
                 draft.persistableValues()
             )
 
         val isDirty: Boolean get() = editableValues != savedValues
+        val discardPrompt: Boolean get() = exitPrompt != null
 
         /** Save owns its snapshot until persistence returns. */
         val navigationEnabled: Boolean get() = !saving
@@ -221,10 +226,9 @@ interface SetupWizardComponent : DraftExitComponent {
         val state: StateFlow<State>
     }
 
-    interface ArchetypeStage : Stage {
-        fun onArchetypeSelected(archetype: VehicleArchetype)
-        fun onSkip()
-        fun onNext()
+    interface ModeStage : Stage {
+        fun onSimple()
+        fun onAdvanced()
         fun onCancel()
     }
 
@@ -241,6 +245,7 @@ interface SetupWizardComponent : DraftExitComponent {
     }
 
     interface ControllerStage : SourceStage {
+        fun onSkip()
         val scanRows: List<ScanRow>
         fun onAddScannedDevice(device: DiscoveredDevice, add: ScannedAdd)
         /** Reopen the search list to add one more controller (the clean view hides it). */
@@ -276,7 +281,7 @@ interface SetupWizardComponent : DraftExitComponent {
 
     interface ReviewStage : Stage {
         fun onNameChanged(name: String)
-        fun onIconChanged(iconKey: String)
+        fun onVehicleTypeChanged(type: VehicleType)
         fun onSave()
         fun onBack()
         fun onCancel()
@@ -290,23 +295,13 @@ interface SetupWizardComponent : DraftExitComponent {
 
 @Serializable
 private sealed class WizardConfig {
+    // Retain the old serialized name so a restored stack opens the mode picker.
     @Serializable data object WhatAreWeBuilding : WizardConfig()
+    @Serializable data object Simple : WizardConfig()
     @Serializable data object Controllers : WizardConfig()
     @Serializable data object Battery : WizardConfig()
     @Serializable data object Review : WizardConfig()
     @Serializable data object Done : WizardConfig()
-}
-
-private data class ArchetypeDefaults(
-    val iconKey: String,
-    val secondaryGauge: SecondaryGauge
-)
-
-private fun defaultsFor(archetype: VehicleArchetype): ArchetypeDefaults = when (archetype) {
-    VehicleArchetype.WHEEL -> ArchetypeDefaults("unicycle", SecondaryGauge.DUTY)
-    VehicleArchetype.SCOOTER -> ArchetypeDefaults("scooter", SecondaryGauge.BATTERY)
-    VehicleArchetype.BICYCLE -> ArchetypeDefaults("ebike", SecondaryGauge.BATTERY)
-    VehicleArchetype.CUSTOM -> ArchetypeDefaults("generic", SecondaryGauge.DUTY)
 }
 
 @OptIn(DelicateDecomposeApi::class, ExperimentalTime::class)
@@ -314,7 +309,8 @@ class DefaultSetupWizardComponent(
     componentContext: ComponentContext,
     initialDraft: VehicleDraft = VehicleDraft(),
     initialName: String = "",
-    initialArchetype: VehicleArchetype = VehicleArchetype.CUSTOM,
+    private val simplePicker: SimplePickerFactory,
+    private val startSimple: Boolean = false,
     private val scanAll: () -> Flow<DiscoveredDevice>,
     private val canDiscovery: CanDiscovery? = null,
     liveAddresses: Flow<Set<String>> = kotlinx.coroutines.flow.flowOf(emptySet()),
@@ -332,41 +328,34 @@ class DefaultSetupWizardComponent(
 
     private val navigation = StackNavigation<WizardConfig>()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private val initialDefaults = defaultsFor(initialArchetype)
-    private val initialValues = SetupWizardComponent.EditableValues(
-        archetype = initialArchetype,
+    private val initialState = SetupWizardComponent.State(
         name = initialName,
-        iconKey = initialDefaults.iconKey,
-        secondaryGauge = initialDefaults.secondaryGauge,
-        topology = PackTopology.PARALLEL,
-        draft = initialDraft.persistableValues()
-    )
-    private val _state = MutableStateFlow(
-        SetupWizardComponent.State(
-            archetype = initialArchetype,
-            name = initialName,
-            iconKey = initialDefaults.iconKey,
-            secondaryGauge = initialDefaults.secondaryGauge,
-            draft = initialDraft,
-            issues = validate(initialDraft),
-            savedValues = initialValues
+        vehicleType = VehicleType.OTHER,
+        secondaryGauge = SecondaryGauge.DUTY,
+        draft = initialDraft,
+        issues = validate(initialDraft),
+        savedValues = SetupWizardComponent.EditableValues(
+            initialName, VehicleType.OTHER, SecondaryGauge.DUTY, PackTopology.PARALLEL, initialDraft.persistableValues()
         )
     )
+    private val _state = MutableStateFlow(initialState)
     override val state: StateFlow<SetupWizardComponent.State> = _state.asStateFlow()
     override val hasUnsavedDraft: Boolean get() = state.value.isDirty
 
     private val sourceScanner = VehicleSourceScanner(scope, scanAll, ::publishScan)
     private var currentLiveAddresses: Set<String> = emptySet()
+    private var canDiscoveryJob: Job? = null
+    private var pendingPrompt = SetupWizardComponent.ExitPrompt.DISCARD
     private val exitCoordinator = DraftExitCoordinator(
         isDirty = { _state.value.isDirty },
-        publishPrompt = { visible -> _state.update { it.copy(discardPrompt = visible) } }
+        publishPrompt = { visible -> _state.update { it.copy(exitPrompt = if (visible) pendingPrompt else null) } }
     )
     private val backCallback = BackCallback(onBack = ::onSystemBack)
 
     override val stack: Value<ChildStack<*, SetupWizardComponent.Child>> = childStack(
         source = navigation,
         serializer = WizardConfig.serializer(),
-        initialConfiguration = WizardConfig.WhatAreWeBuilding,
+        initialConfiguration = if (startSimple) WizardConfig.Simple else WizardConfig.WhatAreWeBuilding,
         handleBackButton = false,
         childFactory = ::createChild
     )
@@ -387,10 +376,12 @@ class DefaultSetupWizardComponent(
 
     private fun createChild(
         config: WizardConfig,
-        @Suppress("UNUSED_PARAMETER") context: ComponentContext
+        context: ComponentContext
     ): SetupWizardComponent.Child = when (config) {
         WizardConfig.WhatAreWeBuilding ->
-            SetupWizardComponent.Child.WhatAreWeBuilding(ArchetypeStageComponent())
+            SetupWizardComponent.Child.Mode(ModeStageComponent())
+        WizardConfig.Simple ->
+            SetupWizardComponent.Child.Simple(simplePicker(context, ::openControllers, ::backFromSimple))
         WizardConfig.Controllers ->
             SetupWizardComponent.Child.Controllers(ControllerStageComponent())
         WizardConfig.Battery ->
@@ -401,31 +392,48 @@ class DefaultSetupWizardComponent(
             SetupWizardComponent.Child.Done(DoneStageComponent())
     }
 
-    override fun onCancel() = requestExit(onCancelled)
-    override fun requestExit(onDiscarded: () -> Unit) {
-        if (!_state.value.navigationEnabled) return
-        exitCoordinator.requestExit(onDiscarded)
+    override fun onCancel() = requestExit(
+        if (startSimple) SetupWizardComponent.ExitPrompt.DISCARD else SetupWizardComponent.ExitPrompt.KEEP_DRAFT,
+        onCancelled
+    )
+
+    override fun requestExit(onDiscarded: () -> Unit) =
+        requestExit(SetupWizardComponent.ExitPrompt.DISCARD, onDiscarded)
+
+    private fun requestExit(reason: SetupWizardComponent.ExitPrompt, proceed: () -> Unit) {
+        if (!_state.value.navigationEnabled || _state.value.discardPrompt) return
+        pendingPrompt = reason
+        exitCoordinator.requestExit(proceed)
     }
+
     override fun onDiscardConfirmed() = exitCoordinator.confirm()
     override fun onDiscardDismissed() = exitCoordinator.dismiss()
 
-    private fun selectArchetype(archetype: VehicleArchetype) {
-        if (!_state.value.navigationEnabled) return
-        val defaults = defaultsFor(archetype)
-        _state.update {
-            it.copy(
-                archetype = archetype,
-                iconKey = defaults.iconKey,
-                secondaryGauge = defaults.secondaryGauge,
-                advanceBlocked = false
-            )
+    private fun openSimple() {
+        if (stack.value.active.instance !is SetupWizardComponent.Child.Mode) return
+        // Returning to the mode screen leaves the advanced draft intact until a switch is confirmed.
+        requestExit(SetupWizardComponent.ExitPrompt.SWITCH_TO_SIMPLE) {
+            canDiscoveryJob?.cancel()
+            _state.value = initialState.copy(canScanTarget = canScanTarget(initialState.draft, currentLiveAddresses))
+            navigation.push(WizardConfig.Simple)
         }
+    }
+
+    private fun backFromSimple() {
+        if (stack.value.items.size == 1) onCancel() else navigation.pop()
     }
 
     private fun openControllers() {
         if (!_state.value.navigationEnabled) return
+        when (stack.value.active.instance) {
+            is SetupWizardComponent.Child.Mode -> navigation.push(WizardConfig.Controllers)
+            // Discard the picker child and its scan before starting controller discovery.
+            is SetupWizardComponent.Child.Simple -> navigation.navigate {
+                listOf(WizardConfig.WhatAreWeBuilding, WizardConfig.Controllers)
+            }
+            else -> return
+        }
         syncControllerScan()
-        navigation.push(WizardConfig.Controllers)
     }
 
     /** The controller list is on screen only while there is no controller yet, or one more is wanted. */
@@ -568,17 +576,16 @@ class DefaultSetupWizardComponent(
         _state.update { it.copy(name = name, saveBlocked = false) }
     }
 
-    private fun updateIcon(iconKey: String) {
+    private fun updateVehicleType(type: VehicleType) {
         if (_state.value.saving) return
-        _state.update { it.copy(iconKey = iconKey) }
+        _state.update { it.copy(vehicleType = type) }
     }
 
     private fun skipToEditor() {
         if (!_state.value.navigationEnabled) return
-        selectArchetype(VehicleArchetype.CUSTOM)
         sourceScanner.stop()
         val s = _state.value
-        onSkipToEditor(WizardHandoff(s.draft, s.name, s.iconKey, s.secondaryGauge, s.topology))
+        onSkipToEditor(WizardHandoff(s.draft, s.name, s.vehicleType, s.secondaryGauge, s.topology))
     }
 
     private fun addScannedDevice(device: DiscoveredDevice, add: ScannedAdd) {
@@ -660,8 +667,9 @@ class DefaultSetupWizardComponent(
         val target = snapshot.canScanTarget ?: return
         val discovery = canDiscovery ?: return
         _state.update { it.copy(canScan = CanScanState.Running) }
-        scope.launch {
+        canDiscoveryJob = scope.launch {
             val result = discovery.discoverCanIds(target)
+            ensureActive()
             _state.update { state ->
                 state.copy(
                     canScan = result.fold(
@@ -723,7 +731,7 @@ class DefaultSetupWizardComponent(
             val vehicle = newVehicleFromDraft(
                 id = newVehicleId(),
                 name = snapshot.name,
-                iconKey = snapshot.iconKey,
+                vehicleType = snapshot.vehicleType,
                 draft = snapshot.draft,
                 chemistry = Chemistry.LI_ION_NMC,
                 createdAt = now(),
@@ -741,7 +749,7 @@ class DefaultSetupWizardComponent(
                     savedVehicle = vehicle,
                     savedValues = snapshot.editableValues,
                     saveBlocked = false,
-                    discardPrompt = false
+                    exitPrompt = null
                 )
             }
             exitCoordinator.afterSave()
@@ -762,7 +770,8 @@ class DefaultSetupWizardComponent(
     private fun onSystemBack() {
         if (!_state.value.navigationEnabled) return
         when (stack.value.active.instance) {
-            is SetupWizardComponent.Child.WhatAreWeBuilding -> onCancel()
+            is SetupWizardComponent.Child.Mode -> onCancel()
+            is SetupWizardComponent.Child.Simple -> backFromSimple()
             is SetupWizardComponent.Child.Controllers -> backFromControllers()
             is SetupWizardComponent.Child.Battery -> backFromStage()
             is SetupWizardComponent.Child.Review -> backFromReview()
@@ -770,11 +779,10 @@ class DefaultSetupWizardComponent(
         }
     }
 
-    private inner class ArchetypeStageComponent : SetupWizardComponent.ArchetypeStage {
+    private inner class ModeStageComponent : SetupWizardComponent.ModeStage {
         override val state = this@DefaultSetupWizardComponent.state
-        override fun onArchetypeSelected(archetype: VehicleArchetype) = selectArchetype(archetype)
-        override fun onSkip() = skipToEditor()
-        override fun onNext() = openControllers()
+        override fun onSimple() = openSimple()
+        override fun onAdvanced() = openControllers()
         override fun onCancel() = this@DefaultSetupWizardComponent.onCancel()
     }
 
@@ -812,6 +820,7 @@ class DefaultSetupWizardComponent(
         override fun onAddCanCandidate(candidate: CanCandidate, asBattery: Boolean) =
             this@DefaultSetupWizardComponent.addCanCandidate(candidate, asBattery)
         override fun onDismissCanScan() = _state.update { it.copy(canScan = CanScanState.Idle) }
+        override fun onSkip() = skipToEditor()
         override fun onNoController() = openBattery()
         override fun onNext() = openBattery()
         override fun onBack() = backFromControllers()
@@ -849,7 +858,7 @@ class DefaultSetupWizardComponent(
     private inner class ReviewStageComponent : SetupWizardComponent.ReviewStage {
         override val state = this@DefaultSetupWizardComponent.state
         override fun onNameChanged(name: String) = updateName(name)
-        override fun onIconChanged(iconKey: String) = updateIcon(iconKey)
+        override fun onVehicleTypeChanged(type: VehicleType) = updateVehicleType(type)
         override fun onSave() = save()
         override fun onBack() = backFromReview()
         override fun onCancel() = this@DefaultSetupWizardComponent.onCancel()

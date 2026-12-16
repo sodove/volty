@@ -13,6 +13,7 @@ import ru.sodovaya.volty.domain.model.MotorConfig
 import ru.sodovaya.volty.domain.model.MotorConfigProvenance
 import ru.sodovaya.volty.domain.model.Pack
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -80,12 +81,13 @@ class VehicleComposerTest {
         val vehicle = newVehicleFromDraft(
             id = "new",
             name = "Bike",
-            iconKey = "ebike",
+            vehicleType = VehicleType.BICYCLE,
             draft = draft,
             chemistry = Chemistry.LI_ION_NMC,
             createdAt = createdAt
         )
 
+        assertEquals(VehicleType.BICYCLE, vehicle.vehicleType)
         assertEquals(listOf("PK:02"), vehicle.packs.map { it.bmsAddress })
         assertEquals(listOf("CT:01"), vehicle.controllers.map { it.address })
         assertEquals(listOf("PK:02", "CT:01"), planLinks(vehicle.packs, vehicle.controllers).map { it.address })

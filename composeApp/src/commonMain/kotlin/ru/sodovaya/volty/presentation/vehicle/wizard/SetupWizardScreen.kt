@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,17 +43,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -74,8 +71,8 @@ import ru.sodovaya.volty.domain.model.BmsType
 import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.domain.repository.DiscoveredDevice
 import ru.sodovaya.volty.presentation.common.bmsTypeLabel
-import ru.sodovaya.volty.presentation.common.VehicleMark
-import ru.sodovaya.volty.presentation.vehicle.VEHICLE_ICON_KEYS
+import ru.sodovaya.volty.presentation.vehicle.VehicleTypeField
+import ru.sodovaya.volty.presentation.picker.PickerScreen
 import ru.sodovaya.volty.presentation.picker.ScannedAdd
 import ru.sodovaya.volty.presentation.picker.SignalProximity
 import ru.sodovaya.volty.presentation.picker.SourceRole
@@ -86,7 +83,6 @@ import ru.sodovaya.volty.presentation.picker.sourceRole
 import ru.sodovaya.volty.presentation.vehicle.DraftDiagramView
 import ru.sodovaya.volty.presentation.vehicle.CanDiscoveryContent
 import ru.sodovaya.volty.presentation.vehicle.draftDiagram
-import ru.sodovaya.volty.presentation.vehicle.isWheelPair
 import volty.composeapp.generated.resources.*
 
 /** Renderer only: stage access and every draft mutation live in the component. */
@@ -99,21 +95,33 @@ fun SetupWizardScreen(component: SetupWizardComponent) {
         modifier = Modifier.fillMaxSize()
     ) { child ->
         when (val instance = child.instance) {
-            is SetupWizardComponent.Child.WhatAreWeBuilding -> ArchetypeScreen(instance.component)
+            is SetupWizardComponent.Child.Mode -> SetupModeScreen(instance.component)
+            is SetupWizardComponent.Child.Simple -> PickerScreen(instance.component)
             is SetupWizardComponent.Child.Controllers -> ControllerScreen(instance.component)
             is SetupWizardComponent.Child.Battery -> BatteryScreen(instance.component)
             is SetupWizardComponent.Child.Review -> ReviewScreen(instance.component)
             is SetupWizardComponent.Child.Done -> DoneScreen(instance.component)
         }
     }
-    if (state.discardPrompt) {
+    state.exitPrompt?.let { prompt ->
+        val (title, message, confirm) = when (prompt) {
+            SetupWizardComponent.ExitPrompt.KEEP_DRAFT -> Triple(
+                Res.string.wizard_leave_title, Res.string.wizard_leave_text, Res.string.wizard_leave_confirm
+            )
+            SetupWizardComponent.ExitPrompt.DISCARD -> Triple(
+                Res.string.vehicle_discard_title, Res.string.vehicle_discard_text, Res.string.vehicle_discard_confirm
+            )
+            SetupWizardComponent.ExitPrompt.SWITCH_TO_SIMPLE -> Triple(
+                Res.string.wizard_switch_title, Res.string.wizard_switch_text, Res.string.wizard_switch_confirm
+            )
+        }
         AlertDialog(
             onDismissRequest = component::onDiscardDismissed,
-            title = { Text(stringResource(Res.string.wizard_leave_title)) },
-            text = { Text(stringResource(Res.string.wizard_leave_text)) },
+            title = { Text(stringResource(title)) },
+            text = { Text(stringResource(message)) },
             confirmButton = {
                 TextButton(onClick = component::onDiscardConfirmed) {
-                    Text(stringResource(Res.string.wizard_leave_confirm))
+                    Text(stringResource(confirm))
                 }
             },
             dismissButton = {
@@ -126,66 +134,58 @@ fun SetupWizardScreen(component: SetupWizardComponent) {
 }
 
 @Composable
-private fun ArchetypeScreen(component: SetupWizardComponent.ArchetypeStage) {
-    val state by component.state.collectAsStateCompat()
+private fun SetupModeScreen(component: SetupWizardComponent.ModeStage) {
     WizardPage(
         title = stringResource(Res.string.wizard_new_vehicle),
-        progress = 1,
+        progress = 0,
         backGlyph = "✕",
         onBack = component::onCancel,
-        footer = {
-            TextButton(onClick = component::onSkip) { Text(stringResource(Res.string.wizard_skip)) }
-            Button(onClick = component::onNext) { Text(stringResource(Res.string.wizard_next)) }
-        }
+        footer = {}
     ) {
         Text(
-            stringResource(Res.string.wizard_what_title),
+            stringResource(Res.string.wizard_mode_title),
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 8.dp)
         )
-        Text(
-            stringResource(Res.string.wizard_what_subtitle),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        SetupModeCard(
+            Res.string.wizard_simple, Res.string.wizard_simple_hint,
+            Icons.AutoMirrored.Filled.BluetoothSearching, component::onSimple, highlighted = true
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ArchetypeChoice(
-                selected = state.archetype == VehicleArchetype.WHEEL,
-                title = Res.string.wizard_archetype_wheel,
-                iconKey = "unicycle",
-                onClick = { component.onArchetypeSelected(VehicleArchetype.WHEEL) },
-                modifier = Modifier.weight(1f)
-            )
-            ArchetypeChoice(
-                selected = state.archetype == VehicleArchetype.SCOOTER,
-                title = Res.string.wizard_archetype_scooter,
-                iconKey = "scooter",
-                onClick = { component.onArchetypeSelected(VehicleArchetype.SCOOTER) },
-                modifier = Modifier.weight(1f)
-            )
+        SetupModeCard(
+            Res.string.wizard_advanced, Res.string.wizard_advanced_hint,
+            Icons.Default.Hub, component::onAdvanced
+        )
+    }
+}
+
+@Composable
+private fun SetupModeCard(
+    title: StringResource,
+    hint: StringResource,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = if (highlighted) colors.primaryContainer else colors.surfaceContainerHigh,
+        onClick = onClick,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(icon, null, Modifier.size(30.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp))
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ArchetypeChoice(
-                selected = state.archetype == VehicleArchetype.BICYCLE,
-                title = Res.string.wizard_archetype_bicycle,
-                iconKey = "ebike",
-                onClick = { component.onArchetypeSelected(VehicleArchetype.BICYCLE) },
-                modifier = Modifier.weight(1f)
-            )
-            ArchetypeChoice(
-                selected = state.archetype == VehicleArchetype.CUSTOM,
-                title = Res.string.wizard_archetype_custom,
-                iconKey = "custom",
-                onClick = { component.onArchetypeSelected(VehicleArchetype.CUSTOM) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Hint(stringResource(when (state.archetype) {
-            VehicleArchetype.WHEEL -> Res.string.wizard_archetype_wheel_caption
-            VehicleArchetype.SCOOTER -> Res.string.wizard_archetype_scooter_caption
-            VehicleArchetype.BICYCLE -> Res.string.wizard_archetype_bicycle_caption
-            VehicleArchetype.CUSTOM -> Res.string.wizard_archetype_custom_caption
-        }))
     }
 }
 
@@ -197,7 +197,7 @@ private fun ControllerScreen(component: SetupWizardComponent.ControllerStage) {
     val hasController = state.draft.controllers.isNotEmpty()
     WizardPage(
         title = stringResource(Res.string.wizard_controller_title),
-        progress = 2,
+        progress = 1,
         onBack = component::onBack,
         footer = {
             TextButton(onClick = component::onNoController) {
@@ -243,6 +243,9 @@ private fun ControllerScreen(component: SetupWizardComponent.ControllerStage) {
                 )
             }
         }
+        TextButton(onClick = component::onSkip) {
+            Text(stringResource(Res.string.wizard_manual_setup))
+        }
     }
 }
 
@@ -252,7 +255,7 @@ private fun BatteryScreen(component: SetupWizardComponent.BatteryStage) {
     val exit = state.batteryExit
     WizardPage(
         title = stringResource(Res.string.wizard_battery_title),
-        progress = 3,
+        progress = 2,
         onBack = component::onBack,
         footer = {
             TextButton(onClick = component::onNoBattery) {
@@ -354,7 +357,7 @@ private fun ReviewScreen(component: SetupWizardComponent.ReviewStage) {
     val diagram = draftDiagram(state.draft, state.issues)
     WizardPage(
         title = stringResource(Res.string.wizard_review_title),
-        progress = 4,
+        progress = 3,
         onBack = component::onBack,
         backEnabled = state.navigationEnabled,
         footer = {
@@ -370,7 +373,7 @@ private fun ReviewScreen(component: SetupWizardComponent.ReviewStage) {
             }
         }
     ) {
-        // The name and the icon live beside the diagram they describe (Part L stage 4).
+        // Device wiring is independent of the body type chosen at review.
         OutlinedTextField(
             value = state.name,
             onValueChange = component::onNameChanged,
@@ -380,34 +383,7 @@ private fun ReviewScreen(component: SetupWizardComponent.ReviewStage) {
             enabled = !state.saving,
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            stringResource(Res.string.vehicle_field_icon),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            VEHICLE_ICON_KEYS.forEach { key ->
-                val selected = state.iconKey == key
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .clickable(enabled = !state.saving) { component.onIconChanged(key) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val ink = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    VehicleMark(key, Modifier.size(28.dp), ink,
-                        if (selected) ink else MaterialTheme.colorScheme.primary, describe = true)
-                }
-            }
-        }
+        VehicleTypeField(state.vehicleType, component::onVehicleTypeChanged, enabled = !state.saving)
         Text(
             stringResource(
                 Res.string.wizard_summary,
@@ -445,7 +421,7 @@ private fun DoneScreen(component: SetupWizardComponent.DoneStage) {
     val vehicle = state.savedVehicle ?: return
     WizardPage(
         title = stringResource(Res.string.wizard_done_title, vehicle.name),
-        progress = 5,
+        progress = 4,
         onBack = component::onShowVehicleList,
         footer = {
             OutlinedButton(onClick = component::onShowVehicleList) {
@@ -513,7 +489,7 @@ private fun WizardPage(
                         )
                     }
                 },
-                actions = { ProgressDots(progress) },
+                actions = { if (progress > 0) ProgressDots(progress) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 )
@@ -531,7 +507,7 @@ private fun WizardPage(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (progress == 1) {
+                        if (progress == 0) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                         } else Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -566,7 +542,7 @@ private fun WizardPage(
 @Composable
 private fun ProgressDots(active: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        repeat(5) { index ->
+        repeat(4) { index ->
             Box(
                 modifier = Modifier
                     .size(width = 16.dp, height = 3.dp)
@@ -577,34 +553,6 @@ private fun ProgressDots(active: Int) {
                     )
             )
         }
-    }
-}
-
-@Composable
-private fun ArchetypeChoice(
-    selected: Boolean,
-    title: StringResource,
-    iconKey: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(22.dp)
-    val colors = MaterialTheme.colorScheme
-    val ink = if (selected) colors.onPrimaryContainer else colors.onSurface
-    Box(
-        modifier = modifier.clip(shape)
-            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
-            .then(if (selected) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            VehicleMark(iconKey, Modifier.size(78.dp), ink = ink)
-            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center, color = ink)
-        }
-        if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.align(Alignment.TopEnd).size(20.dp), tint = colors.primary)
     }
 }
 

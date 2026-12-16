@@ -1,0 +1,5 @@
+<resources>
+    <string name="vehicle_type_field_label">Тип транспорта</string>
+    <string name="vehicle_type_solar">Солнечная установка</string>
+    <string name="vehicle_type_other">Другое</string>
+</resources>

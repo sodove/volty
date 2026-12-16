@@ -1,0 +1,5 @@
+<resources>
+    <string name="vehicle_type_field_label">Vehicle type</string>
+    <string name="vehicle_type_solar">Solar power system</string>
+    <string name="vehicle_type_other">Other</string>
+</resources>

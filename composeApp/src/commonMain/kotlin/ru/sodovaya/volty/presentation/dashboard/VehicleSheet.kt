@@ -86,7 +86,7 @@ private fun VehicleRow(v: Vehicle, isActive: Boolean, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(14.dp, 22.dp, 22.dp, 14.dp))
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
-        ) { VehicleMark(v.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary) }
+        ) { VehicleMark(v.vehicleType.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary) }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 v.name,

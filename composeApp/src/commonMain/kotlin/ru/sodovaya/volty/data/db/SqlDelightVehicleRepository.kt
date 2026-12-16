@@ -23,6 +23,7 @@ import ru.sodovaya.volty.domain.model.DEFAULT_PWM_ALARM_THRESHOLD_PERCENT
 import ru.sodovaya.volty.domain.model.PwmManual
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.domain.repository.GaugePeaks
 import ru.sodovaya.volty.domain.repository.DeviceTypeMemory
 import ru.sodovaya.volty.domain.repository.VehicleRepository
@@ -128,6 +129,7 @@ class SqlDelightVehicleRepository(provider: VoltyDatabaseProvider) : VehicleRepo
                 id = vehicle.id,
                 name = vehicle.name,
                 iconKey = vehicle.iconKey,
+                vehicleType = vehicle.vehicleType.name,
                 topology = vehicle.topology.name,
                 chemistry = vehicle.chemistry.name,
                 averagingWindowMin = vehicle.averagingWindowMin.toLong(),
@@ -332,6 +334,8 @@ private fun VehicleRow.toDomain(
     id = id,
     name = name,
     iconKey = iconKey,
+    vehicleType = if (vehicleType == null) VehicleType.fromLegacyIcon(iconKey)
+        else VehicleType.entries.firstOrNull { it.name == vehicleType } ?: VehicleType.OTHER,
     packs = packRows.sortedBy { it.packIndex }.map { p ->
         Pack(
             index = p.packIndex.toInt(),

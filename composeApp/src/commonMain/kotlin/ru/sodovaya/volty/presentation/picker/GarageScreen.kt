@@ -160,7 +160,7 @@ private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, lo
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onDetails)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 144.dp), contentAlignment = Alignment.CenterStart) {
             RideLandscape(Modifier.matchParentSize())
-            VehicleMark(vehicle.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.38f)
+            VehicleMark(vehicle.vehicleType.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.38f)
                 .height(124.dp).padding(end = 14.dp))
             Column(Modifier.fillMaxWidth(.62f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp)) {
                 Text(heading.title, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
@@ -255,7 +255,7 @@ private fun GarageRow(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, n
     glanceModifier: Modifier, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        VehicleBadge(vehicle.iconKey, size = 38.dp)
+        VehicleBadge(vehicle.vehicleType.iconKey, size = 38.dp)
         Column(Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             AnimatedVisibility(

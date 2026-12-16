@@ -1,10 +1,7 @@
 package ru.sodovaya.volty.presentation.vehicle
 
 import ru.sodovaya.volty.domain.model.capabilities
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -27,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,12 +32,10 @@ import ru.sodovaya.volty.domain.energy.CapacityLearnDecision
 import ru.sodovaya.volty.domain.energy.CapacityLearner
 import ru.sodovaya.volty.domain.energy.CapacityLearningStatus
 import ru.sodovaya.volty.util.formatSigned
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +50,6 @@ import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.presentation.common.chemistryLabel
 import ru.sodovaya.volty.presentation.common.dashboardStyleLabel
-import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.common.secondaryGaugeLabel
 import ru.sodovaya.volty.presentation.common.settings.SettingsChoiceRow
 import ru.sodovaya.volty.presentation.common.settings.SettingsDangerRow
@@ -87,7 +80,6 @@ import volty.composeapp.generated.resources.vehicle_diagram_title
 import volty.composeapp.generated.resources.vehicle_field_averaging_window
 import volty.composeapp.generated.resources.vehicle_field_chemistry
 import volty.composeapp.generated.resources.vehicle_field_dashboard_style
-import volty.composeapp.generated.resources.vehicle_field_icon
 import volty.composeapp.generated.resources.vehicle_field_name
 import volty.composeapp.generated.resources.vehicle_field_name_required
 import volty.composeapp.generated.resources.vehicle_field_secondary_gauge
@@ -149,8 +141,6 @@ import volty.composeapp.generated.resources.vehicle_begode_current_offset_invali
 import volty.composeapp.generated.resources.vehicle_begode_current_error
 import volty.composeapp.generated.resources.vehicle_begode_current_apply
 
-internal val VEHICLE_ICON_KEYS = listOf("generic", "skateboard", "ebike", "scooter", "unicycle", "moto", "solar", "ev", "boat", "rv")
-
 /** One page of the editor: a back row, then that section's controls. All of it edits the shared draft. */
 @Composable
 internal fun VehicleEditPage(
@@ -197,7 +187,7 @@ private fun PageHeader(section: VehicleEditSection, onBack: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// IDENTITY: name and icon
+// IDENTITY: name. The vehicle type is edited directly on the hub.
 // ---------------------------------------------------------------------------------------------
 
 @Composable
@@ -210,27 +200,6 @@ private fun IdentityPage(state: VehicleEditComponent.State, component: VehicleEd
         supportingText = { if (state.nameError) Text(stringResource(Res.string.vehicle_field_name_required)) },
         modifier = Modifier.fillMaxWidth()
     )
-    SectionLabel(stringResource(Res.string.vehicle_field_icon))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        VEHICLE_ICON_KEYS.forEach { key ->
-            val selected = state.iconKey == key
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { component.onIconChanged(key) },
-                contentAlignment = Alignment.Center
-            ) {
-                val ink = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                VehicleMark(key, Modifier.size(28.dp), ink,
-                    if (selected) ink else MaterialTheme.colorScheme.primary, describe = true)
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------------------------

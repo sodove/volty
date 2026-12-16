@@ -251,6 +251,7 @@ private fun VehicleEditHub(
     onDelete: () -> Unit
 ) {
     VehicleHeader(state, onClick = { component.onOpenSection(VehicleEditSection.IDENTITY) })
+    VehicleTypeField(state.vehicleType, component::onVehicleTypeChanged, enabled = !state.saving)
 
     val issues = state.issuesBySource
     val controllerIssue = state.draft.controllers.any { issues[it.key].orEmpty().isNotEmpty() }
@@ -366,7 +367,7 @@ private fun VehicleEditHub(
     }
 }
 
-/** The vehicle's icon, large, and its name. Tapping it opens the name-and-icon page. */
+/** The vehicle's icon, large, and its name. Tapping it opens the name editor. */
 @Composable
 private fun VehicleHeader(state: VehicleEditComponent.State, onClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -384,7 +385,7 @@ private fun VehicleHeader(state: VehicleEditComponent.State, onClick: () -> Unit
                 modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                VehicleMark(state.iconKey, Modifier.size(46.dp), ink = MaterialTheme.colorScheme.onPrimaryContainer)
+                VehicleMark(state.vehicleType.iconKey, Modifier.size(46.dp), ink = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

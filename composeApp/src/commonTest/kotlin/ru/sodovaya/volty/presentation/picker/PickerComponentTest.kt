@@ -1,6 +1,9 @@
 package ru.sodovaya.volty.presentation.picker
 
 import app.cash.turbine.test
+import ru.sodovaya.volty.presentation.vehicle.wizard.DefaultSetupWizardComponent
+import ru.sodovaya.volty.presentation.vehicle.wizard.SetupWizardComponent.Child
+import ru.sodovaya.volty.presentation.vehicle.wizard.SetupWizardComponent.ExitPrompt
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import ru.sodovaya.volty.domain.model.DemoProfile
@@ -166,6 +169,87 @@ class PickerComponentTest {
             onCancelled = {},
         )
         return c to bmsRepo
+    }
+
+    private fun setup(
+        startSimple: Boolean = false,
+        bms: FakeBmsRepo = FakeBmsRepo(emptyList()),
+        vehicles: FakeVehicleRepo = FakeVehicleRepo(emptyList()),
+        onEdit: (String) -> Unit = {},
+        onCancel: () -> Unit = {},
+    ) = DefaultSetupWizardComponent(
+        componentContext = DefaultComponentContext(LifecycleRegistry()),
+        startSimple = startSimple,
+        simplePicker = { context, advanced, back ->
+            DefaultPickerComponent(
+                componentContext = context, mode = "add",
+                bmsRepository = bms, vehicleRepository = vehicles,
+                onConnectedKnown = {}, onConnectedGuestNoSave = {}, onDemoConnected = {},
+                onConnectedForEdit = onEdit, onAddNewBatteryRequested = advanced, onCancelled = back
+            )
+        },
+        scanAll = bms::scanAll, saveVehicle = { error("quick add should save through the picker") },
+        onCancelled = onCancel, onShowVehicleList = {}, onConnected = {}
+    )
+
+    @Test
+    fun `simple uses the first vehicle picker and saves before opening the same vehicle for editing`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val hit = device("BB:01", BmsType.JK_BMS)
+        for (first in listOf(false, true)) {
+            val bms = FakeBmsRepo(listOf(hit))
+            val repo = FakeVehicleRepo(emptyList())
+            val edited = mutableListOf<String>()
+            val wizard = setup(first, bms, repo, onEdit = { edited += it })
+            if (!first) (wizard.stack.value.active.instance as Child.Mode).component.onSimple()
+            val picker = (wizard.stack.value.active.instance as Child.Simple).component
+            runCurrent()
+            assertEquals(hit.address, picker.state.value.otherNearby.single().address)
+            picker.onConnectWithType(hit, SourceChoice.Battery(BmsType.JK_BMS))
+            runCurrent()
+            val saved = repo.stored.single()
+            assertEquals(listOf(saved.id), edited)
+            assertEquals(listOf(saved), bms.vehicleConnects)
+            assertTrue(bms.guestConnects.isEmpty())
+        }
+    }
+
+    @Test
+    fun `simple back and switch to advanced have no picker loop`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var cancelled = 0
+        val first = setup(startSimple = true, onCancel = { cancelled++ })
+        (first.stack.value.active.instance as Child.Simple).component.onBack()
+        assertEquals(1, cancelled)
+        val wizard = setup()
+        (wizard.stack.value.active.instance as Child.Mode).component.onSimple()
+        (wizard.stack.value.active.instance as Child.Simple).component.onBack()
+        (wizard.stack.value.active.instance as Child.Mode).component.onSimple()
+        (wizard.stack.value.active.instance as Child.Simple).component.onAddNewBattery()
+        (wizard.stack.value.active.instance as Child.Controllers).component.onBack()
+        assertTrue(wizard.stack.value.active.instance is Child.Mode)
+        assertEquals(1, wizard.stack.value.items.size)
+    }
+
+    @Test
+    fun `switching to simple asks before discarding a complex draft`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val wizard = setup()
+        (wizard.stack.value.active.instance as Child.Mode).component.onAdvanced()
+        val controllers = (wizard.stack.value.active.instance as Child.Controllers).component
+        controllers.onAddScannedDevice(device("VE:01", null, controllerType = ControllerType.VESC), ScannedAdd.CONTROLLER)
+        controllers.onBack()
+        val mode = (wizard.stack.value.active.instance as Child.Mode).component
+        mode.onSimple()
+        assertEquals(ExitPrompt.SWITCH_TO_SIMPLE, wizard.state.value.exitPrompt)
+        wizard.onDiscardDismissed()
+        assertEquals("VE:01", wizard.state.value.draft.controllers.single().address)
+        assertTrue(wizard.stack.value.active.instance is Child.Mode)
+        mode.onSimple()
+        wizard.onDiscardConfirmed()
+        assertTrue(wizard.stack.value.active.instance is Child.Simple)
+        assertFalse(wizard.hasUnsavedDraft)
+        assertTrue(wizard.state.value.draft.controllers.isEmpty())
     }
 
     @AfterTest

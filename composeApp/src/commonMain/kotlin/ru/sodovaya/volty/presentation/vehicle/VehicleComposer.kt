@@ -18,6 +18,7 @@ import ru.sodovaya.volty.domain.model.Pack
 import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlin.math.abs
@@ -428,7 +429,7 @@ fun VehicleDraft.persistableValues(): PersistableVehicleDraft =
 fun newVehicleFromDraft(
     id: String,
     name: String,
-    iconKey: String,
+    vehicleType: VehicleType,
     draft: VehicleDraft,
     chemistry: Chemistry,
     averagingWindowMin: Int = 5,
@@ -442,7 +443,8 @@ fun newVehicleFromDraft(
 ): Vehicle = Vehicle(
     id = id,
     name = name,
-    iconKey = iconKey,
+    iconKey = vehicleType.iconKey,
+    vehicleType = vehicleType,
     packs = draft.toPacks(),
     controllers = draft.toControllers(),
     topology = topology,

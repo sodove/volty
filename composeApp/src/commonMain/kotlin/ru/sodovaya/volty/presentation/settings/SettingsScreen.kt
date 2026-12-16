@@ -1293,7 +1293,7 @@ private fun VehicleRow(vehicle: Vehicle, onEdit: () -> Unit) {
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
-            VehicleMark(vehicle.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary)
+            VehicleMark(vehicle.vehicleType.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)

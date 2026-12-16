@@ -512,7 +512,7 @@ class KableBmsRepository private constructor(
         val DEMO_WHEEL_VEHICLE: Vehicle = Vehicle(
             id = DEMO_WHEEL_VEHICLE_ID,
             name = "Demo wheel",
-            iconKey = "generic",
+            iconKey = "unicycle",
             packs = List(DemoBmsSimulator.WHEEL_PACK_COUNT) { i ->
                 Pack(
                     index = i,

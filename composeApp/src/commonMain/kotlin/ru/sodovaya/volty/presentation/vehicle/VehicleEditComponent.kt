@@ -18,6 +18,7 @@ import ru.sodovaya.volty.domain.model.MotorConfigProvenance
 import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.data.bms.vesc.VescSetupConfig
 import ru.sodovaya.volty.domain.model.VehicleData
 import ru.sodovaya.volty.domain.model.bmsAddressOrNull
@@ -102,7 +103,7 @@ interface VehicleEditComponent : DraftExitComponent {
     fun onBack()
 
     fun onNameChanged(name: String)
-    fun onIconChanged(iconKey: String)
+    fun onVehicleTypeChanged(type: VehicleType)
     fun onChemistryChanged(c: Chemistry)
     fun onAveragingWindowChanged(min: Int)
     fun onCellHighVChanged(v: Float?)
@@ -365,7 +366,7 @@ interface VehicleEditComponent : DraftExitComponent {
      */
     data class EditableValues(
         val name: String,
-        val iconKey: String,
+        val vehicleType: VehicleType,
         val chemistry: Chemistry,
         val bmsType: BmsType,
         val bmsAddress: String,
@@ -401,7 +402,7 @@ interface VehicleEditComponent : DraftExitComponent {
     data class State(
         val isEditing: Boolean = false,
         val name: String = "",
-        val iconKey: String = "generic",
+        val vehicleType: VehicleType = VehicleType.OTHER,
         val chemistry: Chemistry = Chemistry.LI_ION_NMC,
         val bmsType: BmsType = BmsType.JK_BMS,
         val bmsAddress: String = "",
@@ -603,7 +604,7 @@ interface VehicleEditComponent : DraftExitComponent {
         val editableValues: EditableValues
             get() = EditableValues(
                 name = name,
-                iconKey = iconKey,
+                vehicleType = vehicleType,
                 chemistry = chemistry,
                 bmsType = bmsType,
                 bmsAddress = bmsAddress,
@@ -733,7 +734,7 @@ interface VehicleEditComponent : DraftExitComponent {
 data class VehicleEditSeed(
     val draft: VehicleDraft,
     val name: String,
-    val iconKey: String,
+    val vehicleType: VehicleType,
     val secondaryGauge: SecondaryGauge,
     val topology: PackTopology
 )
@@ -1050,7 +1051,7 @@ class DefaultVehicleEditComponent(
                 val loaded = VehicleEditComponent.State(
                     isEditing = true,
                     name = v.name,
-                    iconKey = v.iconKey,
+                    vehicleType = v.vehicleType,
                     chemistry = v.chemistry,
                     // A controller-only vehicle has no pack to describe, so the
                     // form's BMS fields fall back to their own defaults (the
@@ -1145,7 +1146,7 @@ class DefaultVehicleEditComponent(
             val seeded = VehicleEditComponent.State(
                 isEditing = false,
                 name = seed.name,
-                iconKey = seed.iconKey,
+                vehicleType = seed.vehicleType,
                 secondaryGauge = seed.secondaryGauge,
                 topology = seed.topology,
                 bmsType = firstPack?.bmsType ?: BmsType.JK_BMS,
@@ -1226,7 +1227,9 @@ class DefaultVehicleEditComponent(
             )
         }
     }
-    override fun onIconChanged(iconKey: String) { _state.update { it.copy(iconKey = iconKey) } }
+    override fun onVehicleTypeChanged(type: VehicleType) {
+        _state.update { if (it.saving) it else it.copy(vehicleType = type) }
+    }
     override fun onChemistryChanged(c: Chemistry) { _state.update { it.copy(chemistry = c) } }
     override fun onAveragingWindowChanged(min: Int) { _state.update { it.copy(averagingWindowMin = min) } }
     override fun onCellHighVChanged(v: Float?) { _state.update { it.copy(cellHighV = v) } }
@@ -1875,13 +1878,14 @@ private fun Vehicle.withEdits(s: VehicleEditComponent.State): Vehicle? {
         draft.toPacks()
     } else {
         // The first pack's name follows the vehicle. Later packs keep their own labels.
-        packs.mapIndexed { i, p -> if (i == 0) p.copy(label = s.name) else p }
+        if (s.name == name) packs else packs.mapIndexed { i, p -> if (i == 0) p.copy(label = s.name) else p }
     }
     if (nextPacks.isEmpty() && nextControllers.isEmpty()) return null
 
     return copy(
         name = s.name,
-        iconKey = s.iconKey,
+        vehicleType = s.vehicleType,
+        iconKey = if (vehicleType == s.vehicleType) iconKey else s.vehicleType.iconKey,
         chemistry = s.chemistry,
         topology = s.topology,
         averagingWindowMin = s.averagingWindowMin,
@@ -1942,7 +1946,7 @@ private fun AlertConfig.withEdits(s: VehicleEditComponent.State): AlertConfig = 
 private fun newVehicle(s: VehicleEditComponent.State, id: String): Vehicle = newVehicleFromDraft(
     id = id,
     name = s.name,
-    iconKey = s.iconKey,
+    vehicleType = s.vehicleType,
     draft = s.draft,
     chemistry = s.chemistry,
     averagingWindowMin = s.averagingWindowMin,

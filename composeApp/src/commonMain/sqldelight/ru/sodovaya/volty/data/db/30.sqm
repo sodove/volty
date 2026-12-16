@@ -1,0 +1,2 @@
+-- A legacy row keeps its original artwork. The reader maps it until the first typed save.
+ALTER TABLE VehicleRow ADD COLUMN vehicleType TEXT;

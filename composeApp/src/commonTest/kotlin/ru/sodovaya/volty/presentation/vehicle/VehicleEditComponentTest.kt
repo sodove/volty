@@ -38,6 +38,7 @@ import ru.sodovaya.volty.domain.model.PwmManual
 import ru.sodovaya.volty.presentation.vehicle.pwm.PwmEntry
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.domain.model.Vehicle
+import ru.sodovaya.volty.domain.model.VehicleType
 import ru.sodovaya.volty.renderedBody
 import ru.sodovaya.volty.renderedFields
 import ru.sodovaya.volty.domain.model.VehicleData
@@ -457,6 +458,29 @@ class VehicleEditComponentTest {
     }
 
     @Test
+    fun `changing only vehicle type preserves hardware gauge and alert settings`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val source = existingVehicle()
+        val before = source.copy(packs = source.packs.map { it.copy(label = "Auxiliary") })
+        val repo = FakeVehicleRepo(listOf(before))
+        val c = component(repo)
+        advanceUntilIdle()
+        assertEquals(before.vehicleType, c.state.value.vehicleType)
+        c.onVehicleTypeChanged(VehicleType.MOTORCYCLE)
+        assertTrue(c.hasUnsavedDraft)
+        c.onSave()
+        advanceUntilIdle()
+        val saved = repo.upserts.single()
+        assertEquals(VehicleType.MOTORCYCLE, saved.vehicleType)
+        assertEquals(before.controllers, saved.controllers)
+        assertEquals(before.packs, saved.packs)
+        assertEquals(before.secondaryGauge, saved.secondaryGauge)
+        assertEquals(before.alertConfig, saved.alertConfig)
+        assertEquals(before.motionAlerts, saved.motionAlerts)
+        assertFalse(c.hasUnsavedDraft)
+    }
+
+    @Test
     fun `a live controller setup answer reaches the editor and pre-fills its geometry`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val vehicle = headUnitVehicle()
@@ -544,7 +568,7 @@ class VehicleEditComponentTest {
         }
 
         changedAndReverted("name", { c.onNameChanged(original.name + " II") }, { c.onNameChanged(original.name) })
-        changedAndReverted("icon", { c.onIconChanged("generic") }, { c.onIconChanged(original.iconKey) })
+        changedAndReverted("vehicle type", { c.onVehicleTypeChanged(VehicleType.OTHER) }, { c.onVehicleTypeChanged(original.vehicleType) })
         changedAndReverted("chemistry", { c.onChemistryChanged(Chemistry.LEAD_ACID) }, { c.onChemistryChanged(original.chemistry) })
         changedAndReverted("averaging", { c.onAveragingWindowChanged(1) }, { c.onAveragingWindowChanged(original.averagingWindowMin) })
         changedAndReverted("cell high", { c.onCellHighVChanged(4.29f) }, { c.onCellHighVChanged(original.cellHighV) })
@@ -1028,7 +1052,7 @@ class VehicleEditComponentTest {
             repo,
             vehicleId = null,
             onSaved = { saved++ },
-            seed = VehicleEditSeed(VehicleDraft(), "", "generic", SecondaryGauge.DUTY, PackTopology.PARALLEL)
+            seed = VehicleEditSeed(VehicleDraft(), "", VehicleType.OTHER, SecondaryGauge.DUTY, PackTopology.PARALLEL)
         )
         advanceUntilIdle()
         assertEquals(0, c.state.value.draft.sourceCount, "the wizard was skipped before adding a device")
@@ -1403,7 +1427,7 @@ class VehicleEditComponentTest {
         advanceUntilIdle()
 
         c.onNameChanged("Renamed")
-        c.onIconChanged("moto")
+        c.onVehicleTypeChanged(VehicleType.MOTORCYCLE)
         c.onChemistryChanged(Chemistry.LEAD_ACID)
         c.onAveragingWindowChanged(1)
         c.onCellHighVChanged(4.25f)
@@ -1426,6 +1450,7 @@ class VehicleEditComponentTest {
 
         val saved = repo.upserts.single()
         assertEquals("Renamed", saved.name)
+        assertEquals(VehicleType.MOTORCYCLE, saved.vehicleType)
         assertEquals("moto", saved.iconKey)
         assertEquals(Chemistry.LEAD_ACID, saved.chemistry)
         assertEquals(1, saved.averagingWindowMin)
@@ -1573,7 +1598,7 @@ class VehicleEditComponentTest {
         advanceUntilIdle()
 
         c.onNameChanged("Fresh")
-        c.onIconChanged("ebike")
+        c.onVehicleTypeChanged(VehicleType.BICYCLE)
         c.onCellHighVChanged(4.2f)
         c.onDashboardStyleChanged(DashboardStyle.CLEAN)
         c.onSecondaryGaugeChanged(SecondaryGauge.BATTERY)
@@ -1583,6 +1608,7 @@ class VehicleEditComponentTest {
         val saved = repo.upserts.single()
         assertTrue(saved.id.startsWith("v-"), "a generated id, not the null vehicleId: ${saved.id}")
         assertEquals("Fresh", saved.name)
+        assertEquals(VehicleType.BICYCLE, saved.vehicleType)
         assertEquals("ebike", saved.iconKey)
         assertEquals(
             Pack(index = 0, label = "Fresh", bmsType = BmsType.JK_BMS, bmsAddress = "CR:01"),
@@ -3931,14 +3957,14 @@ class VehicleEditComponentTest {
             onSaved = {},
             onCancelled = {},
             onDeleted = {},
-            seed = VehicleEditSeed(seedDraft, "Bike", "ebike", SecondaryGauge.BATTERY, PackTopology.PARALLEL)
+            seed = VehicleEditSeed(seedDraft, "Bike", VehicleType.BICYCLE, SecondaryGauge.BATTERY, PackTopology.PARALLEL)
         )
         advanceUntilIdle()
 
         val s = c.state.value
         assertEquals(seedDraft, s.draft, "the editor starts on the wizard's draft, unchanged")
         assertEquals("Bike", s.name)
-        assertEquals("ebike", s.iconKey)
+        assertEquals(VehicleType.BICYCLE, s.vehicleType)
         assertEquals(SecondaryGauge.BATTERY, s.secondaryGauge)
         assertFalse(s.isEditing)
         assertTrue(c.hasUnsavedDraft, "handed-over sources are unsaved work, so leaving must ask")

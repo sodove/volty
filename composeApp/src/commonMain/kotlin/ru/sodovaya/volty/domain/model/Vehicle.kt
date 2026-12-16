@@ -81,7 +81,8 @@ data class Vehicle(
      */
     val pwmAlarmThresholdPercent: Int = DEFAULT_PWM_ALARM_THRESHOLD_PERCENT,
     /** The rider's typed free-spin point (see [PwmManual]), or null when none was typed. */
-    val pwmManual: PwmManual? = null
+    val pwmManual: PwmManual? = null,
+    val vehicleType: VehicleType = VehicleType.fromLegacyIcon(iconKey)
 ) {
     init {
         require(packs.isNotEmpty() || controllers.isNotEmpty()) { "Vehicle needs a source" }
