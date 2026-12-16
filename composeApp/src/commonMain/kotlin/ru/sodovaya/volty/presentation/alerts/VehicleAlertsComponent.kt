@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.alerts
 
+import ru.sodovaya.volty.domain.alert.isConfigurable
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.doOnDestroy
@@ -111,6 +112,9 @@ interface VehicleAlertsComponent {
         val vehicleName: String = "",
         /** One entry per [MotionAlertKind], in enum order, always. */
         val kinds: List<AlertKindDraft> = emptyList(),
+        // Keep all saved levels for round trips, but do not offer unsupported controls.
+        val supportedKinds: Set<MotionAlertKind> = emptySet(),
+        val notificationOptions: List<NotifyKind> = emptyList(),
         /**
          * The rows **as last persisted** — what [isDirty] compares against.
          *
@@ -134,6 +138,8 @@ interface VehicleAlertsComponent {
         /** True while the "leave without saving?" dialog is up. */
         val discardPrompt: Boolean = false
     ) {
+        val visibleKinds: List<AlertKindDraft> get() = kinds.filter { it.kind in supportedKinds }
+
         /**
          * Has the rider changed a threshold, battery setting or notify switch
          * since the last write?
@@ -343,6 +349,17 @@ class DefaultVehicleAlertsComponent(
         scope.launch {
             val vehicle = vehicleRepository.get(vehicleId) ?: return@launch
             loadedVehicle = vehicle
+            val supported = availabilityFor(vehicle, null).filterValues { it.isConfigurable }.keys
+            val notifications = NotifyKind.entries.filter { kind ->
+                when (kind) {
+                    NotifyKind.DUTY -> MotionAlertKind.DUTY in supported
+                    NotifyKind.SPEED -> MotionAlertKind.SPEED in supported
+                    NotifyKind.MOTOR_TEMP -> MotionAlertKind.MOTOR_TEMP in supported
+                    NotifyKind.ESC_TEMP -> MotionAlertKind.ESC_TEMP in supported
+                    NotifyKind.CONTROLLER_FAULT -> vehicle.controllers.isNotEmpty()
+                    NotifyKind.BMS_FAULT -> true
+                }
+            }
             val drafts = alertDraftsFor(vehicle, availabilityFor(vehicle, lastObservedMotion), estimatedKinds(lastObservedMotion))
             val battery = BatteryAlertDraft.from(vehicle.alertConfig)
             _state.update {
@@ -350,6 +367,8 @@ class DefaultVehicleAlertsComponent(
                     loaded = true,
                     vehicleName = vehicle.name,
                     kinds = drafts,
+                    supportedKinds = supported,
+                    notificationOptions = notifications,
                     // The baseline both dirty checks read. Taken from the drafts
                     // rather than from the vehicle so that a never-configured
                     // vehicle — which opens on the shipped defaults — starts out
@@ -367,6 +386,8 @@ class DefaultVehicleAlertsComponent(
         scope.launch {
             bmsRepository.activeMotion.collect { sample ->
                 if (!sample.isConnected) return@collect
+                val active = bmsRepository.activeVehicle.value
+                if (active != null && active.id != vehicleId) return@collect
                 lastObservedMotion = sample
                 refreshAvailability()
             }
@@ -402,6 +423,7 @@ class DefaultVehicleAlertsComponent(
 
     private fun editKind(kind: MotionAlertKind, edit: (AlertKindDraft) -> AlertKindDraft) {
         _state.update { s ->
+            if (kind !in s.supportedKinds) return@update s
             s.copy(kinds = s.kinds.map { if (it.kind == kind) edit(it) else it })
         }
     }
@@ -422,6 +444,7 @@ class DefaultVehicleAlertsComponent(
 
     override fun onNotifyKindChanged(kind: NotifyKind, enabled: Boolean) {
         _state.update { s ->
+            if (kind !in s.notificationOptions) return@update s
             s.copy(notifyKinds = if (enabled) s.notifyKinds + kind else s.notifyKinds - kind)
         }
     }

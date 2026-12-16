@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.domain.pwm
 
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import ru.sodovaya.volty.domain.model.ControllerData
 import ru.sodovaya.volty.domain.model.DutySource
 import ru.sodovaya.volty.domain.model.Vehicle
@@ -99,7 +100,7 @@ class PwmEstimator(
     fun updateVehicle(updated: Vehicle) {
         val thresholdChanged = updated.pwmAlarmThresholdPercent != vehicle.pwmAlarmThresholdPercent
         vehicle = updated
-        if (!thresholdChanged) return
+        if (!updated.supportsPwmEstimation || !thresholdChanged) return
         val current = calibration ?: return
         val refit = PwmCalibrationLearner.refit(current, updated.pwmAlarmThresholdPercent.toFloat())
         if (refit != current) { calibration = refit; dirty = true }
@@ -134,6 +135,8 @@ class PwmEstimator(
     }
 
     fun apply(snapshot: VehicleData, now: Instant): VehicleData {
+        // Older versions ran this model for every controller, even on a coasting VESC.
+        if (!vehicle.supportsPwmEstimation) return snapshot
         if (!started) { started = true; onFirstApply() }
         val motion = snapshot.motion
         if (!motion.isConnected) { prevAlarm = null; lookback = OnsetLookback(); lastLearnStamp = null; return snapshot }

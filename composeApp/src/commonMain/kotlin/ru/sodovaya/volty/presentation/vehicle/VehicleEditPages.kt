@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import ru.sodovaya.volty.domain.model.capabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +56,7 @@ import ru.sodovaya.volty.domain.model.PackTopology
 import ru.sodovaya.volty.domain.model.SecondaryGauge
 import ru.sodovaya.volty.presentation.common.chemistryLabel
 import ru.sodovaya.volty.presentation.common.dashboardStyleLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.common.secondaryGaugeLabel
 import ru.sodovaya.volty.presentation.common.settings.SettingsChoiceRow
 import ru.sodovaya.volty.presentation.common.settings.SettingsDangerRow
@@ -224,11 +225,9 @@ private fun IdentityPage(state: VehicleEditComponent.State, component: VehicleEd
                     .clickable { component.onIconChanged(key) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = iconKeyToEmoji(key),
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 16.sp
-                )
+                val ink = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                VehicleMark(key, Modifier.size(28.dp), ink,
+                    if (selected) ink else MaterialTheme.colorScheme.primary, describe = true)
             }
         }
     }
@@ -556,7 +555,7 @@ private fun EnergyValueRow(label: String, value: String) {
 private fun MotorPage(state: VehicleEditComponent.State, component: VehicleEditComponent) {
     if (state.draft.controllers.isEmpty()) Caption(stringResource(Res.string.vehicle_controller_none))
     state.draft.controllers.forEachIndexed { index, controller ->
-        key(controller.key) { ControllerMotorCard(controller, index, component) }
+        if (controller.controllerType.capabilities.needsDiameter) key(controller.key) { ControllerMotorCard(controller, index, component) }
     }
 }
 

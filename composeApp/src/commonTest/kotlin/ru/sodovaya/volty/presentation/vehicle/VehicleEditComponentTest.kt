@@ -4025,6 +4025,7 @@ class VehicleEditComponentTest {
 
     // ----- Estimated PWM (the wizard entry, the threshold and the manual point) -----
 
+    // Retraction: these wheel-only paths previously used a VESC fixture, hiding a missing protocol gate.
     private fun pwmCal(source: ru.sodovaya.volty.domain.pwm.PwmCalibrationSource, k: Float = 1.13f) =
         ru.sodovaya.volty.domain.pwm.PwmCalibration(
             k = k, r = 0f, points = 1, source = source, spread = null,
@@ -4034,7 +4035,7 @@ class VehicleEditComponentTest {
     @Test
     fun `the PWM fields are seeded from the vehicle and shown as typed`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())))
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())))
         advanceUntilIdle()
         assertEquals("90", c.state.value.pwmThresholdText)
         assertEquals("81.5", c.state.value.pwmManualKmhText)
@@ -4045,7 +4046,7 @@ class VehicleEditComponentTest {
     @Test
     fun `an out of range threshold or half a manual point refuses the save and shows the page`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repo = FakeVehicleRepo(listOf(existingVehicle()))
+        val repo = FakeVehicleRepo(listOf(wheelWithSecondBranch()))
         val c = component(repo)
         advanceUntilIdle()
         for (bad in listOf("0", "101", "", "x", "8.5")) {
@@ -4069,7 +4070,7 @@ class VehicleEditComponentTest {
     @Test
     fun `an edited threshold and manual point are saved, and an untouched one keeps a newer row`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repo = FakeVehicleRepo(listOf(existingVehicle()))
+        val repo = FakeVehicleRepo(listOf(wheelWithSecondBranch()))
         val c = component(repo)
         advanceUntilIdle()
         c.onPwmThresholdChanged("85")
@@ -4081,10 +4082,10 @@ class VehicleEditComponentTest {
         assertEquals(PwmManual(82.5f, 97f), saved.pwmManual)
 
         // An untouched threshold must not clobber what another screen wrote underneath this form.
-        val repo2 = FakeVehicleRepo(listOf(existingVehicle()))
+        val repo2 = FakeVehicleRepo(listOf(wheelWithSecondBranch()))
         val c2 = component(repo2)
         advanceUntilIdle()
-        repo2.replaceStored(existingVehicle().copy(pwmAlarmThresholdPercent = 70))
+        repo2.replaceStored(wheelWithSecondBranch().copy(pwmAlarmThresholdPercent = 70))
         c2.onNameChanged("Renamed")
         c2.onSave(); advanceUntilIdle()
         assertEquals(70, repo2.upserts.single().pwmAlarmThresholdPercent)
@@ -4094,7 +4095,7 @@ class VehicleEditComponentTest {
     @Test
     fun `clearing both manual fields clears the stored manual point`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repo = FakeVehicleRepo(listOf(existingVehicle()))
+        val repo = FakeVehicleRepo(listOf(wheelWithSecondBranch()))
         val c = component(repo)
         advanceUntilIdle()
         c.onPwmManualKmhChanged(""); c.onPwmManualVoltsChanged("")
@@ -4112,7 +4113,7 @@ class VehicleEditComponentTest {
         )) {
             var opened = 0
             val bms = FakeBmsRepo().apply { pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, evidence) }
-            val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
+            val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
             advanceUntilIdle()
             assertEquals(evidence, c.state.value.pwmEvidence)
             c.onOpenPwmWizard()
@@ -4127,7 +4128,7 @@ class VehicleEditComponentTest {
         val bms = FakeBmsRepo().apply {
             pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED)
         }
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
         advanceUntilIdle()
         c.onPwmThresholdChanged("85")
         assertTrue(c.state.value.pwmWizardNeedsSave)
@@ -4151,14 +4152,14 @@ class VehicleEditComponentTest {
             pwmCal(ru.sodovaya.volty.domain.pwm.PwmCalibrationSource.MANUAL, k = 9.99f), ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED,
         )
         val bms = FakeBmsRepo().apply { pwmMemoryAnswer = manual }
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms)
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms)
         advanceUntilIdle()
         assertNull(c.state.value.pwmCalibration, "its k is stale; the typed manual point is the model")
         assertTrue(c.state.value.pwmHasStoredCalibration)
         assertEquals(PwmManual(81.5f, 96.5f), c.state.value.pwmManual)
 
         bms.pwmMemoryAnswer = manual.copy(calibration = pwmCal(ru.sodovaya.volty.domain.pwm.PwmCalibrationSource.WIZARD, k = 1.13f))
-        val c2 = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms)
+        val c2 = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms)
         advanceUntilIdle()
         assertEquals(1.13f, assertNotNull(c2.state.value.pwmCalibration).k)
     }
@@ -4171,7 +4172,7 @@ class VehicleEditComponentTest {
                 pwmCal(ru.sodovaya.volty.domain.pwm.PwmCalibrationSource.WIZARD), ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED,
             )
         }
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms)
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms)
         advanceUntilIdle()
         assertNotNull(c.state.value.pwmCalibration)
         c.onResetPwmCalibration(); advanceUntilIdle()
@@ -4187,7 +4188,7 @@ class VehicleEditComponentTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val bms = FakeBmsRepo()
         val lifecycle = newLifecycle()
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, lifecycle = lifecycle)
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms, lifecycle = lifecycle)
         lifecycle.resume()   // before the load finished: must not refresh into a state initialize() will replace
         assertEquals(0, bms.pwmMemoryReads)
         advanceUntilIdle()
@@ -4203,7 +4204,7 @@ class VehicleEditComponentTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val bms = FakeBmsRepo().apply { pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED) }
         val lifecycle = newLifecycle()
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, lifecycle = lifecycle)
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms, lifecycle = lifecycle)
         advanceUntilIdle()
         bms.evidenceLive.value = ru.sodovaya.volty.domain.pwm.PwmEvidence.REPORTS
         advanceUntilIdle()
@@ -4215,7 +4216,7 @@ class VehicleEditComponentTest {
         // The weaker order too: UNKNOWN read later never beats a NEVER_REPORTED already held.
         val bms2 = FakeBmsRepo().apply { pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED) }
         val lifecycle2 = newLifecycle()
-        val c2 = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms2, lifecycle = lifecycle2)
+        val c2 = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms2, lifecycle = lifecycle2)
         advanceUntilIdle()
         bms2.pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.UNKNOWN)
         lifecycle2.pause(); lifecycle2.resume()
@@ -4230,7 +4231,7 @@ class VehicleEditComponentTest {
         val bms = FakeBmsRepo().apply {
             pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED)
         }
-        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
+        val c = component(FakeVehicleRepo(listOf(wheelWithSecondBranch())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
         advanceUntilIdle()
         assertEquals(PwmEntry.WIZARD, c.state.value.pwmEntry)
         bms.evidenceLive.value = ru.sodovaya.volty.domain.pwm.PwmEvidence.REPORTS
@@ -4503,6 +4504,43 @@ class VehicleEditComponentTest {
         advanceUntilIdle()
         assertEquals(listOf("v1"), bms.learnedResets, "the live tracker would re-save its RAM copy otherwise")
         assertEquals(listOf("v1"), store.resets)
+    }
+
+    @Test fun irrelevantPwmMemoryCannotOpenTheWizardOrBlockSaveOnAnotherController() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val bms = FakeBmsRepo().apply {
+            pwmMemoryAnswer = ru.sodovaya.volty.domain.pwm.PwmMemory(null, ru.sodovaya.volty.domain.pwm.PwmEvidence.NEVER_REPORTED)
+        }
+        var opened = 0
+        val c = component(FakeVehicleRepo(listOf(existingVehicle())), bmsRepo = bms, onOpenPwmWizard = { opened++ })
+        advanceUntilIdle()
+        assertEquals(ControllerType.VESC, c.state.value.draft.controllers.first().controllerType)
+        c.onOpenSection(VehicleEditSection.PWM)
+        c.onOpenPwmWizard()
+        c.onResetPwmCalibration()
+        c.onPwmThresholdChanged("0")
+        advanceUntilIdle()
+        assertNull(c.section.value)
+        assertEquals(0, opened)
+        assertTrue(bms.pwmResets.isEmpty())
+        assertFalse(c.state.value.pwmThresholdError)
+    }
+
+
+    @Test fun farDriverKeepsEveryDashboardOptionButNeverOffersCalibration() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val old = existingVehicle()
+        val vehicle = old.copy(secondaryGauge = SecondaryGauge.DUTY,
+            controllers = old.controllers.map { it.copy(controllerType = ControllerType.FARDRIVER) })
+        val c = component(FakeVehicleRepo(listOf(vehicle)))
+        advanceUntilIdle()
+        assertEquals(SecondaryGauge.DUTY, c.state.value.secondaryGauge)
+        assertFalse(c.state.value.pwmSettingsAvailable)
+        assertFalse(c.state.value.isDirty)
+        for (gauge in SecondaryGauge.entries) {
+            c.onSecondaryGaugeChanged(gauge)
+            assertEquals(gauge, c.state.value.secondaryGauge)
+        }
     }
 }
 

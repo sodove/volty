@@ -1,15 +1,9 @@
 package ru.sodovaya.volty.presentation.common
 
-/** Maps a Vehicle.iconKey (preset string) to a single-glyph emoji for avatars. */
-fun iconKeyToEmoji(key: String?): String = when (key) {
-    "skateboard" -> "🛹"
-    "ebike" -> "🚲"
-    "scooter" -> "🛵"
-    "unicycle", "wheel" -> "🛞"
-    "moto" -> "🏍"
-    "solar" -> "☀"
-    "ev" -> "🚗"
-    "boat" -> "⛵"
-    "rv" -> "🚐"
-    else -> "⚡"
+/** The original garage persisted "wheel". Both keys refer to the same artwork. */
+internal fun vehicleIconKey(key: String?): String = when (key) {
+    "wheel" -> "unicycle"
+    "bicycle" -> "ebike"
+    null -> "generic"
+    else -> key
 }

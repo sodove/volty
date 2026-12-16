@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.domain.alert
 
+import ru.sodovaya.volty.domain.model.capabilities
 import ru.sodovaya.volty.domain.model.BmsData
 import ru.sodovaya.volty.domain.model.ControllerData
 import ru.sodovaya.volty.domain.model.Vehicle
@@ -100,7 +101,7 @@ class ActiveAlertTracker {
         // The wheel's own PWM alarm is a fact the wheel reports, not a rule of ours: it needs no armed rule, no
         // duty availability and no notify switch (those gate sound and notifications, not what the banner tells the
         // rider). Its row carries the configured threshold, the number the wheel's alarm stands for.
-        return if (motion.wheelPwmAlarm == true && !calibrating) {
+        return if (motion.wheelPwmAlarm == true && !calibrating && vehicle.controllers.any { it.controllerType.capabilities.wheelAlarm }) {
             engaged + ActiveAlert(AlertKind.WHEEL_PWM_ALARM, vehicle.pwmAlarmThresholdPercent.toFloat(), AlertSeverity.WARNING)
         } else engaged
     }

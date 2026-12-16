@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import ru.sodovaya.volty.data.ble.hasCanBus
 import ru.sodovaya.volty.data.ble.ProtocolKind
 import ru.sodovaya.volty.data.ble.controllerMotionSupported
 import ru.sodovaya.volty.data.ble.protocolKind
@@ -253,6 +254,8 @@ data class ControllerDraft(
     val derivedCellCount: Int? = null,
     val origin: Controller? = null
 ) {
+    // A legacy or just-switched invalid CAN id must remain clearable.
+    val showsCanId: Boolean get() = protocolKind.hasCanBus || canId != null
     val protocolKind: ProtocolKind get() = controllerType.protocolKind()
 
     fun toController(index: Int, providesDerivedBattery: Boolean): Controller =

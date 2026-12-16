@@ -403,7 +403,7 @@
 
     <string name="vehicle_field_dashboard_style">Стиль приборной панели</string>
     <string name="vehicle_field_secondary_gauge">Внутренний индикатор</string>
-    <string name="vehicle_field_secondary_gauge_caption">Только для стиля Clean — Classic показывает все индикаторы сразу.</string>
+    <string name="vehicle_field_secondary_gauge_caption">Выберите, что показывать внутри спидометра в стиле Clean.</string>
     <string name="vehicle_delete">Удалить транспорт</string>
     <string name="vehicle_delete_confirm_title">Удалить этот транспорт?</string>
     <string name="vehicle_delete_confirm_text">Это нельзя отменить.</string>
@@ -561,17 +561,17 @@
     <string name="vehicle_discard_keep">Продолжить правку</string>
 
     <!-- Мастер первой настройки (часть L) -->
-    <string name="wizard_new_vehicle">Новый аппарат</string>
-    <string name="wizard_what_title">Что собираем?</string>
-    <string name="wizard_what_subtitle">Влияет только на умолчания. Всё остальное будет доступно в любом случае.</string>
+    <string name="wizard_new_vehicle">Новый транспорт</string>
+    <string name="wizard_what_title">На чём вы ездите?</string>
+    <string name="wizard_what_subtitle">Подберём начальные настройки. Их можно изменить позже.</string>
     <string name="wizard_archetype_wheel">Моноколесо</string>
-    <string name="wizard_archetype_wheel_caption">плата и пачка в одном</string>
+    <string name="wizard_archetype_wheel_caption">Плату и батарею колеса можно подключить как одно устройство.</string>
     <string name="wizard_archetype_scooter">Самокат</string>
-    <string name="wizard_archetype_scooter_caption">контроллер + батарея</string>
+    <string name="wizard_archetype_scooter_caption">Сначала найдём контроллер самоката. Батарею можно добавить отдельно.</string>
     <string name="wizard_archetype_bicycle">Велосипед</string>
-    <string name="wizard_archetype_bicycle_caption">контроллер + батарея</string>
-    <string name="wizard_archetype_custom">Своё</string>
-    <string name="wizard_archetype_custom_caption">ничего не подставлять</string>
+    <string name="wizard_archetype_bicycle_caption">Сначала найдём контроллер велосипеда. Батарею можно добавить отдельно.</string>
+    <string name="wizard_archetype_custom">Свой вариант</string>
+    <string name="wizard_archetype_custom_caption">Вы сами выберете устройства и настройки.</string>
     <string name="wizard_custom_hint">Не уверен — бери «Своё». Ничего не потеряешь.</string>
     <string name="wizard_skip">Пропустить</string>
     <string name="wizard_back">Назад</string>
@@ -614,7 +614,7 @@
     <string name="wizard_connecting">Подключение…</string>
     <string name="wizard_connect_failed">Подключиться не удалось. Аппарат сохранён — можно повторить из списка.</string>
     <string name="wizard_leave_title">Выйти из настройки?</string>
-    <string name="wizard_leave_text">Черновик останется здесь. Открой «Новый аппарат», чтобы продолжить с того же места.</string>
+    <string name="wizard_leave_text">Черновик сохранится. Откройте «Новый транспорт», чтобы продолжить с того же места.</string>
     <string name="wizard_leave_confirm">Выйти</string>
     <string name="wizard_leave_keep">Продолжить настройку</string>
     <string name="vehicle_diagram_title">Схема аппарата</string>
@@ -965,7 +965,7 @@
     <string name="nearby_servers_successor_required">Перед выходом передайте владение другому участнику.</string>
     <string name="nearby_servers_delete_required">Вы последний участник. Удалите сервер, чтобы выйти.</string>
     <string name="nearby_shell_servers">Серверы</string>
-    <string name="nearby_shell_description">Войдите, чтобы находить серверы, подключаться к голосовым каналам и звонить друзьям. Мониторинг транспорта работает без аккаунта.</string>
+    <string name="nearby_shell_description">Общайтесь в голосовых каналах и звоните друзьям. Следить за транспортом можно без аккаунта.</string>
     <string name="nearby_shell_call">Позвонить</string>
     <string name="nearby_shell_invalid_form">Проверьте поля. Для регистрации нужны имя из 2–80 символов и пароль из 12–128 символов.</string>
     <string name="nearby_shell_conflict">Данные изменились. Обновите экран и повторите попытку.</string>
@@ -997,7 +997,7 @@
     <string name="nearby_shell_profile_saved">Профиль сохранён</string>
     <string name="nearby_shell_recovery_requested">Если аккаунт с этой почтой существует, мы отправили ссылку для смены пароля. Проверьте входящие и спам. Ссылка действует один час.</string>
     <string name="nearby_auth_email">Электронная почта</string>
-    <string name="nearby_auth_email_hint">Введите почту, указанную при регистрации, а не имя в приложении.</string>
+    <string name="nearby_auth_email_hint">Укажите почту, с которой вы регистрировались.</string>
     <string name="nearby_auth_login_invalid">Введите корректную почту и пароль.</string>
     <string name="nearby_auth_invalid_credentials">Неверная почта или пароль. Проверьте оба поля и попробуйте снова.</string>
     <string name="nearby_auth_email_taken">Эта почта уже зарегистрирована. Переключитесь на «Войти».</string>

@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import ru.sodovaya.volty.domain.model.DutySource
-import ru.sodovaya.volty.domain.stats.MotionReadings
 import ru.sodovaya.volty.presentation.common.SparklineGraph
 import ru.sodovaya.volty.presentation.common.LocalVoltyDarkTheme
 import ru.sodovaya.volty.presentation.navigation.LightNavigationCallbacks
@@ -195,7 +194,7 @@ internal fun LightRideDashboard(
             appendKnown(controllerTemperatures, state.motion.escTempC.takeIf { state.motion.hasEscTemp })
             appendKnown(motorCurrents, state.motion.motorCurrentA.takeIf { it != 0f || state.motion.hasPower })
             appendKnown(batteryCurrents, LightDashboardMapper.batteryCurrentA(state.motion, state.battery))
-            appendKnown(dutyHistory, MotionReadings.dutyPercent(state.motion))
+            appendKnown(dutyHistory, targetTelemetry.dutyPercent)
         }
     }
 
@@ -232,9 +231,7 @@ internal fun LightRideDashboard(
                 speed = recentSpeeds,
                 duty = dutyHistory,
                 speedPeak = rideMaxSpeedKmh,
-                dutyPeak = rideMaxDutyPercent.takeIf { it > 0f },
-                dutyEstimated = LightDashboardMapper.dutyIsEstimated(state.motion),
-                dutyAtCeiling = LightDashboardMapper.dutyIsAtCeiling(state.motion),
+                dutyLabel = LightDashboardMapper.peakCaption(rideMaxDutyPercent, dutyHistory, state.motion),
                 layoutMode = layoutMode,
             )
 
@@ -491,17 +488,13 @@ private fun LightTopGraphs(
     speed: List<Float>,
     duty: List<Float>,
     speedPeak: Float,
-    dutyPeak: Float?,
-    dutyEstimated: Boolean,
-    dutyAtCeiling: Boolean,
+    dutyLabel: String,
     layoutMode: LightLayoutMode,
 ) {
     // These labels describe observed samples, not the minimum scale used by
     // the gauges. In particular, a parked vehicle must not claim "max 70".
     val observedSpeedPeak = speedPeak.takeIf { it.isFinite() && it > 0f }
         ?: lightGraphPeak(speed).toFloat()
-    val observedDutyPeak = dutyPeak?.takeIf { it.isFinite() && it > 0f }
-        ?: lightGraphPeak(duty).toFloat()
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -515,7 +508,7 @@ private fun LightTopGraphs(
             modifier = Modifier.weight(1f),
         )
         LightTopGraph(
-            label = LightDashboardMapper.dutyPeakLabel(observedDutyPeak, dutyEstimated, dutyAtCeiling),
+            label = dutyLabel,
             values = duty,
             color = LocalLightHudPalette.current.green,
             layoutMode = layoutMode,

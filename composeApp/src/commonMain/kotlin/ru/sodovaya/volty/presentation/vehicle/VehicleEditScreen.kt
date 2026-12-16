@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import volty.composeapp.generated.resources.vehicle_geometry_diameter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -59,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import ru.sodovaya.volty.presentation.common.chemistryLabel
 import ru.sodovaya.volty.presentation.common.dashboardStyleLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.common.secondaryGaugeLabel
 import ru.sodovaya.volty.presentation.common.settings.PageDirection
 import ru.sodovaya.volty.presentation.common.settings.SettingsDangerRow
@@ -280,21 +281,24 @@ private fun VehicleEditHub(
             summary = if (packIssue) attention else batteryLine(batterySummary(state.draft, state.chemistry, state.learnedCellCount)),
             onClick = { component.onOpenSection(VehicleEditSection.BATTERY) }
         )
-        SettingsRowDivider()
-        val motor = motorSummary(state.draft)
-        SettingsNavRow(
-            icon = Icons.Filled.Settings,
-            tint = SettingsTint.VEHICLE,
-            title = stringResource(Res.string.vehicle_hub_motor),
-            summary = when {
-                motor.polePairs == null -> stringResource(Res.string.vehicle_hub_motor_unset)
-                motor.wheelDiameterMm == null -> stringResource(Res.string.vehicle_hub_motor_summary_no_diameter, motor.polePairs)
-                else -> stringResource(Res.string.vehicle_hub_motor_summary, motor.polePairs, motor.wheelDiameterMm)
-            },
-            onClick = { component.onOpenSection(VehicleEditSection.MOTOR) }
-        )
+        if (state.hasMotorSettings) {
+            SettingsRowDivider()
+            val motor = motorSummary(state.draft)
+            SettingsNavRow(
+                icon = Icons.Filled.Settings,
+                tint = SettingsTint.VEHICLE,
+                title = stringResource(Res.string.vehicle_hub_motor),
+                summary = when {
+                    motor.polePairs == null && motor.wheelDiameterMm != null -> stringResource(Res.string.vehicle_geometry_diameter, motor.wheelDiameterMm)
+                    motor.polePairs == null -> stringResource(Res.string.vehicle_hub_motor_unset)
+                    motor.wheelDiameterMm == null -> stringResource(Res.string.vehicle_hub_motor_summary_no_diameter, motor.polePairs)
+                    else -> stringResource(Res.string.vehicle_hub_motor_summary, motor.polePairs, motor.wheelDiameterMm)
+                },
+                onClick = { component.onOpenSection(VehicleEditSection.MOTOR) }
+            )
+        }
         // Estimated PWM needs a saved vehicle: the wizard reads and writes that vehicle's row.
-        if (state.isEditing) {
+        if (state.pwmSettingsAvailable) {
             SettingsRowDivider()
             SettingsNavRow(
                 icon = Icons.Filled.Tune,
@@ -380,7 +384,7 @@ private fun VehicleHeader(state: VehicleEditComponent.State, onClick: () -> Unit
                 modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Text(iconKeyToEmoji(state.iconKey), fontSize = 30.sp)
+                VehicleMark(state.iconKey, Modifier.size(46.dp), ink = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

@@ -186,13 +186,20 @@ class ActiveAlertTrackerTest {
 
     // ---- the wheel's own PWM alarm -----------------------------------------------------
 
+    // The old fixture injected a wheel alarm into a VESC. Only the wheel decoder supplies that signal.
+    private fun Vehicle.asWheel() = copy(controllers = listOf(controllers.single().copy(controllerType = ControllerType.BEGODE)))
+
+    @Test fun vescDoesNotGainAnOnboardAlarmFromAStaleBit() {
+        assertTrue(ActiveAlertTracker().updateMotion(motion().copy(wheelPwmAlarm = true), vehicle()).isEmpty())
+    }
+
     private val wheelAlarm = ActiveAlert(AlertKind.WHEEL_PWM_ALARM, 80f, AlertSeverity.WARNING)
 
     @Test
     fun `the wheel's own alarm is its own row, carrying the threshold, whatever the duty rules say`() {
         // Deliberately incoherent: no duty reported (hasDuty = false, a stray 4200-ish number), the duty rule switched
         // off, and still the wheel's bit is a fact that gets its row.
-        val noRules = vehicle(rules = listOf(AlertRule(MotionAlertKind.DUTY, emptyList())))
+        val noRules = vehicle(rules = listOf(AlertRule(MotionAlertKind.DUTY, emptyList()))).asWheel()
         val sample = motion(duty = 0f).copy(hasDuty = false, wheelPwmAlarm = true)
         assertEquals(listOf(wheelAlarm), ActiveAlertTracker().updateMotion(sample, noRules))
         assertEquals(
@@ -203,17 +210,17 @@ class ActiveAlertTrackerTest {
 
     @Test
     fun `the wheel's row sits beside a duty row and neither hides the other`() {
-        val rows = ActiveAlertTracker().updateMotion(motion(duty = 85f).copy(wheelPwmAlarm = true), vehicle())
+        val rows = ActiveAlertTracker().updateMotion(motion(duty = 85f).copy(wheelPwmAlarm = true), vehicle().asWheel())
         assertEquals(setOf(AlertKind.DUTY_HIGH, AlertKind.WHEEL_PWM_ALARM), rows.map { it.kind }.toSet())
     }
 
     @Test
     fun `no wheel alarm, or an alarm the wheel does not report, is no row`() {
         val t = ActiveAlertTracker()
-        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = false), vehicle()))
-        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = null), vehicle()))
+        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = false), vehicle().asWheel()))
+        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = null), vehicle().asWheel()))
         // A disconnected placeholder carrying the bit is not an observation.
-        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = true, isConnected = false), vehicle()))
+        assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = true, isConnected = false), vehicle().asWheel()))
         assertEquals(emptyList(), t.updateMotion(motion().copy(wheelPwmAlarm = true), null))
     }
 
@@ -222,7 +229,7 @@ class ActiveAlertTrackerTest {
     @Test
     fun `calibrating hides duty speed and the wheel row but keeps the temperatures`() {
         val t = ActiveAlertTracker()
-        val v = vehicle()
+        val v = vehicle().asWheel()
         val spinning = motion(duty = 93f, speed = 80f, esc = 20f).copy(wheelPwmAlarm = true)
         assertEquals(
             setOf(AlertKind.DUTY_HIGH, AlertKind.SPEED_HIGH, AlertKind.WHEEL_PWM_ALARM),

@@ -56,7 +56,6 @@ import ru.sodovaya.volty.domain.stats.BmsReadings
 import ru.sodovaya.volty.presentation.common.SourcePreference
 import ru.sodovaya.volty.presentation.common.vehicleSourceLabel
 import ru.sodovaya.volty.presentation.common.responsiveLayoutMode
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
 import ru.sodovaya.volty.util.formatFixed
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -136,7 +135,7 @@ fun DashboardScreen(
             name = vehicle?.name ?: stringResource(Res.string.no_battery),
             statusText = statusLabel,
             statusColor = statusColor,
-            iconEmoji = iconKeyToEmoji(vehicle?.iconKey),
+            iconKey = vehicle?.iconKey,
             onClick = component::onPillClicked
         )
         // BMS faults — only shown when non-empty so the dashboard isn't cluttered

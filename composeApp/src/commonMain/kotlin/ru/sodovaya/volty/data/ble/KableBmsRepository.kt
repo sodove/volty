@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.data.ble
 
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancelAndJoin
@@ -1799,7 +1800,7 @@ class KableBmsRepository private constructor(
      */
     private fun buildPwmEstimator(vehicle: Vehicle?, orchestrator: () -> VehicleConnection): PwmEstimator? {
         val store = pwmStore ?: return null
-        val v = vehicle ?: return null
+        val v = vehicle?.takeIf { it.supportsPwmEstimation } ?: return null
         val persisted = !v.isGuest && !v.isDemo
         lateinit var estimator: PwmEstimator
         estimator = PwmEstimator(
@@ -1923,6 +1924,9 @@ class KableBmsRepository private constructor(
         val store = pwmStore ?: return Result.failure(IllegalStateException("no PWM store"))
         return try {
             pwmSaveMutex.withLock {
+                if (vehicleRepository.get(vehicleId)?.supportsPwmEstimation != true) {
+                    return@withLock Result.failure(IllegalStateException("Controller cannot use PWM calibration"))
+                }
                 val live = sessionLock.withLock {
                     vehicleConnection?.pwm?.takeIf { it.vehicleId == vehicleId }?.evidence
                 }
@@ -1982,6 +1986,7 @@ class KableBmsRepository private constructor(
     private suspend fun reconcilePwmThresholds(list: List<Vehicle>) {
         val store = pwmStore ?: return
         for (v in list) {
+            if (!v.supportsPwmEstimation) continue
             val before = seenPwmThresholds.put(v.id, v.pwmAlarmThresholdPercent)
             if (before == null || before == v.pwmAlarmThresholdPercent) continue
             try {

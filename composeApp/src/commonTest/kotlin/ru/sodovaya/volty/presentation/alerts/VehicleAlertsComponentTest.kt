@@ -212,11 +212,11 @@ class VehicleAlertsComponentTest {
     }
 
     /**
-     * F §10: an alert the hardware provably cannot supply is still shown — greyed,
-     * with its reason — because an absent row leaves the rider wondering.
+     * Retraction of the old F §10 UI rule: keep unsupported drafts locked for round trips,
+     * while only applicable settings are rendered.
      */
     @Test
-    fun `a kind the protocol cannot supply is listed, locked, and carries its reason`() = runTest {
+    fun `a kind the protocol cannot supply stays locked in storage but hidden from the form`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val c = component(FakeVehicleRepo(vehicle(controllerType = ControllerType.KELLY)))
         advanceUntilIdle()
@@ -225,7 +225,9 @@ class VehicleAlertsComponentTest {
         val unavailable = assertIs<AlertAvailability.Unavailable>(duty.availability)
         assertIs<AlertUnavailableReason.ControllerReportsNoDuty>(unavailable.reason)
         assertFalse(duty.isEditable, "no setting may arm what the hardware cannot report")
-        assertEquals(MotionAlertKind.entries.size, c.state.value.kinds.size, "it is greyed, not hidden")
+        assertEquals(MotionAlertKind.entries.size, c.state.value.kinds.size)
+        assertFalse(c.state.value.visibleKinds.any { it.kind == MotionAlertKind.DUTY })
+        assertFalse(NotifyKind.DUTY in c.state.value.notificationOptions)
     }
 
     /** Nothing renders before the vehicle is read, and Save cannot fire into a void. */
@@ -942,7 +944,7 @@ class VehicleAlertsComponentTest {
     fun `an estimated duty is on offer with its caption and the caption goes when the duty is measured again`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val bms = FakeBmsRepo()
-        val c = component(FakeVehicleRepo(vehicle()), bms)
+        val c = component(FakeVehicleRepo(vehicle(ControllerType.BEGODE)), bms)
         advanceUntilIdle()
         fun duty() = c.state.value.kinds.single { it.kind == MotionAlertKind.DUTY }
         assertFalse(duty().estimated, "nothing observed yet")
@@ -960,5 +962,35 @@ class VehicleAlertsComponentTest {
         advanceUntilIdle()
         assertIs<AlertAvailability.Available>(duty().availability)
         assertFalse(duty().estimated)
+    }
+
+    @Test fun scooterAndVescOfferOnlySupportedSettingsEvenWhenDisconnected() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val scooter = component(FakeVehicleRepo(vehicle(ControllerType.TEVERUN)))
+        val vesc = component(FakeVehicleRepo(vehicle(ControllerType.VESC)))
+        advanceUntilIdle()
+        assertEquals(setOf(MotionAlertKind.SPEED, MotionAlertKind.MOTOR_TEMP), scooter.state.value.supportedKinds)
+        assertFalse(NotifyKind.DUTY in scooter.state.value.notificationOptions)
+        assertFalse(NotifyKind.ESC_TEMP in scooter.state.value.notificationOptions)
+        scooter.onNotifyKindChanged(NotifyKind.DUTY, true)
+        assertFalse(scooter.state.value.isDirty)
+        assertTrue(NotifyKind.DUTY in vesc.state.value.notificationOptions)
+        assertTrue(vesc.state.value.visibleKinds.single { it.kind == MotionAlertKind.DUTY }.isEditable)
+    }
+
+
+    @Test fun aDifferentActiveVehiclesSamplesCannotChangeTheAvailableSensors() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val bms = FakeBmsRepo()
+        bms.activeVehicle.value = vehicle(ControllerType.FARDRIVER).copy(id = "other")
+        val c = component(FakeVehicleRepo(vehicle()), bms)
+        bms.activeMotion.value = ControllerData(isConnected = true, hasDuty = false)
+        advanceUntilIdle()
+        fun duty() = c.state.value.visibleKinds.single { it.kind == MotionAlertKind.DUTY }
+        assertEquals(AlertAvailability.Unknown, duty().availability)
+        bms.activeVehicle.value = vehicle()
+        bms.activeMotion.value = ControllerData(isConnected = true, hasDuty = true, dutyPercent = 0f)
+        advanceUntilIdle()
+        assertIs<AlertAvailability.Available>(duty().availability)
     }
 }

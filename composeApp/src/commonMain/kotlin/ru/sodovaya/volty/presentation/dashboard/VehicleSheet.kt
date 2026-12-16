@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.presentation.common.vehicleSourceLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import org.jetbrains.compose.resources.stringResource
 import volty.composeapp.generated.resources.Res
 import volty.composeapp.generated.resources.sheet_add_battery
@@ -86,7 +86,7 @@ private fun VehicleRow(v: Vehicle, isActive: Boolean, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(14.dp, 22.dp, 22.dp, 14.dp))
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
-        ) { Text(iconKeyToEmoji(v.iconKey), color = Color.White, fontSize = 15.sp) }
+        ) { VehicleMark(v.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary) }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 v.name,

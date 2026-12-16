@@ -64,7 +64,6 @@ import ru.sodovaya.volty.presentation.common.SparklineGraph
 import ru.sodovaya.volty.presentation.common.VehiclePill
 import ru.sodovaya.volty.presentation.common.voltyStatusColors
 import ru.sodovaya.volty.presentation.common.bmsTypeLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
 import ru.sodovaya.volty.presentation.common.ResponsiveLayoutMode
 import ru.sodovaya.volty.presentation.common.responsiveLayoutMode
 import ru.sodovaya.volty.presentation.dashboard.VehicleSheet
@@ -188,7 +187,7 @@ fun RideDashboardScreen(
         if (displayedSpeedKmh != null && displayedSpeedKmh > sessionMaxSpeedKmh) {
             sessionMaxSpeedKmh = displayedSpeedKmh
         }
-        MotionReadings.dutyPercent(motion)?.let { duty ->
+        MotionReadings.dutyPercent(motion)?.takeIf { motion.isConnected && it.isFinite() }?.let { duty ->
             if (duty > sessionMaxDutyPercent) sessionMaxDutyPercent = duty
         }
     }
@@ -287,7 +286,7 @@ fun RideDashboardScreen(
                 name = vehicle?.name ?: stringResource(Res.string.no_battery),
                 statusText = statusLabel,
                 statusColor = statusColor,
-                iconEmoji = iconKeyToEmoji(vehicle?.iconKey),
+                iconKey = vehicle?.iconKey,
                 onClick = component::onPillClicked
             )
         }

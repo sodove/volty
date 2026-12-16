@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import ru.sodovaya.volty.domain.model.capabilities
 import ru.sodovaya.volty.domain.model.Chemistry
 import ru.sodovaya.volty.domain.model.ControllerType
 
@@ -76,10 +77,12 @@ fun controllerSummary(draft: VehicleDraft): ControllerSummary? {
     return ControllerSummary(first.controllerType, first.address, draft.controllers.size - 1)
 }
 
-/** Pole pairs and wheel diameter of the first controller; null = not set (a diameter of 0 is unset too). */
+/** Geometry of the first controller that uses it; null = not set (a diameter of 0 is unset too). */
 data class MotorSummary(val polePairs: Int?, val wheelDiameterMm: Int?)
 
 fun motorSummary(draft: VehicleDraft): MotorSummary {
-    val motor = draft.controllers.firstOrNull()?.motor ?: return MotorSummary(null, null)
-    return MotorSummary(motor.polePairs, motor.wheelDiameterMm?.takeIf { it > 0 })
+    val controller = draft.controllers.firstOrNull { it.controllerType.capabilities.needsDiameter }
+        ?: return MotorSummary(null, null)
+    val motor = controller.motor
+    return MotorSummary(motor.polePairs.takeIf { controller.controllerType.capabilities.needsPolePairs }, motor.wheelDiameterMm?.takeIf { it > 0 })
 }

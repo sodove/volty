@@ -405,7 +405,7 @@
 
     <string name="vehicle_field_dashboard_style">Dashboard style</string>
     <string name="vehicle_field_secondary_gauge">Inner gauge</string>
-    <string name="vehicle_field_secondary_gauge_caption">Clean style only — Classic shows every gauge at once.</string>
+    <string name="vehicle_field_secondary_gauge_caption">Choose what to show inside the speedometer in Clean mode.</string>
     <string name="vehicle_delete">Delete vehicle</string>
     <string name="vehicle_delete_confirm_title">Delete this vehicle?</string>
     <string name="vehicle_delete_confirm_text">This cannot be undone.</string>
@@ -564,16 +564,16 @@
 
     <!-- First setup wizard (Part L) -->
     <string name="wizard_new_vehicle">New vehicle</string>
-    <string name="wizard_what_title">What are we building?</string>
-    <string name="wizard_what_subtitle">This only affects defaults. Everything else stays available either way.</string>
+    <string name="wizard_what_title">What do you ride?</string>
+    <string name="wizard_what_subtitle">We’ll suggest initial settings. You can change them later.</string>
     <string name="wizard_archetype_wheel">Electric unicycle</string>
-    <string name="wizard_archetype_wheel_caption">controller and battery in one device</string>
+    <string name="wizard_archetype_wheel_caption">You can connect the controller and battery as one device.</string>
     <string name="wizard_archetype_scooter">Scooter</string>
-    <string name="wizard_archetype_scooter_caption">controller + battery</string>
+    <string name="wizard_archetype_scooter_caption">Start with the scooter controller. You can add a battery separately.</string>
     <string name="wizard_archetype_bicycle">Bicycle</string>
-    <string name="wizard_archetype_bicycle_caption">controller + battery</string>
+    <string name="wizard_archetype_bicycle_caption">Start with the bike controller. You can add a battery separately.</string>
     <string name="wizard_archetype_custom">Custom</string>
-    <string name="wizard_archetype_custom_caption">do not assume anything</string>
+    <string name="wizard_archetype_custom_caption">Choose the devices and settings yourself.</string>
     <string name="wizard_custom_hint">Not sure? Pick “Custom”. Nothing will be hidden.</string>
     <string name="wizard_skip">Skip</string>
     <string name="wizard_back">Back</string>
@@ -967,7 +967,7 @@
     <string name="nearby_servers_successor_required">Transfer ownership to another member before leaving.</string>
     <string name="nearby_servers_delete_required">You are the last member. Delete the server to leave.</string>
     <string name="nearby_shell_servers">Servers</string>
-    <string name="nearby_shell_description">Log in to find servers, join voice channels and call friends. Vehicle monitoring works without an account.</string>
+    <string name="nearby_shell_description">Join voice channels and call friends. You can monitor your vehicle without an account.</string>
     <string name="nearby_shell_call">Call</string>
     <string name="nearby_shell_invalid_form">Check the fields. Registration needs a name of 2–80 characters and a password of 12–128 characters.</string>
     <string name="nearby_shell_conflict">The data changed. Refresh and try again.</string>
@@ -999,7 +999,7 @@
     <string name="nearby_shell_profile_saved">Profile saved</string>
     <string name="nearby_shell_recovery_requested">If an account exists with this email, we have sent a password reset link. Check your inbox and spam folder. The link is valid for one hour.</string>
     <string name="nearby_auth_email">Email address</string>
-    <string name="nearby_auth_email_hint">Use the email address you registered with, rather than your display name.</string>
+    <string name="nearby_auth_email_hint">Use the email address you registered with.</string>
     <string name="nearby_auth_login_invalid">Enter a valid email address and your password.</string>
     <string name="nearby_auth_invalid_credentials">Incorrect email or password. Check both fields and try again.</string>
     <string name="nearby_auth_email_taken">This email address is already registered. Switch to Log in.</string>

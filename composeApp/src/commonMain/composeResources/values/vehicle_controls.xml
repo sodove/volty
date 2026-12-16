@@ -1,0 +1,15 @@
+<resources>
+    <string name="vehicle_geometry_diameter">Wheel diameter %1$d mm</string>
+    <string name="garage_last_data">Last ride · %1$s</string>
+    <string name="garage_try_demo">Try demo mode</string>
+    <string name="nearby_welcome">Ride together</string>
+    <string name="nearby_login_tab">Sign in</string>
+    <string name="mark_generic">Lightning bolt</string>
+    <string name="mark_skateboard">Skateboard</string>
+    <string name="mark_moto">Motorcycle</string>
+    <string name="mark_boat">Boat</string>
+    <string name="mark_rv">Camper</string>
+    <string name="mark_solar">Sun</string>
+    <string name="mark_ev">Car</string>
+    <string name="history_all_rides">All rides</string>
+</resources>

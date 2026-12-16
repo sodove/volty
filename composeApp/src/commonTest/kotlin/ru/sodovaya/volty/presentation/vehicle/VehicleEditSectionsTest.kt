@@ -85,15 +85,15 @@ class VehicleEditSectionsTest {
 
     @Test
     fun `motor summary says when the diameter is unset`() {
-        val unset = motorSummary(VehicleDraft(controllers = listOf(controller(motor = MotorDraft(15, 0, 1f)))))
+        val unset = motorSummary(VehicleDraft(controllers = listOf(controller(type = ControllerType.VESC, motor = MotorDraft(15, 0, 1f)))))
         assertEquals(15, unset.polePairs)
         assertNull(unset.wheelDiameterMm)
 
-        val cleared = motorSummary(VehicleDraft(controllers = listOf(controller(motor = MotorDraft(null, null, null)))))
+        val cleared = motorSummary(VehicleDraft(controllers = listOf(controller(type = ControllerType.VESC, motor = MotorDraft(null, null, null)))))
         assertNull(cleared.polePairs)
         assertNull(cleared.wheelDiameterMm)
 
-        val set = motorSummary(VehicleDraft(controllers = listOf(controller(motor = MotorDraft(21, 500, 3.5f)))))
+        val set = motorSummary(VehicleDraft(controllers = listOf(controller(type = ControllerType.VESC, motor = MotorDraft(21, 500, 3.5f)))))
         assertEquals(500, set.wheelDiameterMm)
 
         val none = motorSummary(VehicleDraft())
@@ -114,4 +114,14 @@ class VehicleEditSectionsTest {
         )!!
         assertEquals(2, three.others)
     }
+
+    @Test fun geometryFollowsTheDecoderRatherThanTheFirstRow() {
+        val fixed = controller(type = ControllerType.TEVERUN)
+        val far = controller(type = ControllerType.FARDRIVER, motor = MotorDraft(11, 460, 1f))
+        assertEquals(MotorSummary(null, null), motorSummary(VehicleDraft(controllers = listOf(fixed))))
+        assertEquals(MotorSummary(null, 460), motorSummary(VehicleDraft(controllers = listOf(fixed, far))))
+        assertEquals(false, fixed.showsCanId)
+        assertEquals(true, fixed.copy(canId = 12).showsCanId)
+    }
+
 }

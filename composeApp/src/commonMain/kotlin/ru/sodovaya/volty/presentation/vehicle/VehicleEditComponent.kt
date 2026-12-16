@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
+import ru.sodovaya.volty.domain.model.capabilities
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.doOnDestroy
@@ -557,12 +559,23 @@ interface VehicleEditComponent : DraftExitComponent {
         /** Any stored calibration row at all (a MANUAL-sourced one included): what the reset would wipe. */
         val pwmHasStoredCalibration: Boolean = false
     ) {
+        // Evidence belongs to the saved wheel, not an unsaved replacement at the same vehicle id.
+        val pwmSettingsAvailable: Boolean
+            get() = isEditing && sourceVehicle?.supportsPwmEstimation == true &&
+                draft.controllers.singleOrNull()?.let { candidate ->
+                    val saved = sourceVehicle.controllers.single()
+                    candidate.controllerType == saved.controllerType && candidate.address == saved.address
+                } == true && pwmEvidence != PwmEvidence.REPORTS
+
+        val hasMotorSettings: Boolean get() = draft.controllers.any { it.controllerType.capabilities.needsDiameter }
+
         val pwmThresholdPercent: Int? get() = parsePwmThreshold(pwmThresholdText)
-        val pwmThresholdError: Boolean get() = pwmThresholdPercent == null
+        val pwmThresholdError: Boolean get() = pwmSettingsAvailable && pwmThresholdPercent == null
         private val pwmManualParse: ManualParse get() = parsePwmManual(pwmManualKmhText, pwmManualVoltsText)
         val pwmManual: PwmManual? get() = (pwmManualParse as? ManualParse.Value)?.manual
-        val pwmManualError: Boolean get() = pwmManualParse == ManualParse.Invalid
-        val pwmEntry: PwmEntry get() = pwmEntryOf(pwmEvidence)
+        val pwmManualError: Boolean get() = pwmSettingsAvailable && pwmManualParse == ManualParse.Invalid
+        val pwmEntry: PwmEntry get() = if (!pwmSettingsAvailable && pwmEvidence != PwmEvidence.REPORTS)
+            PwmEntry.NOT_KNOWN_YET else pwmEntryOf(pwmEvidence)
 
         /** The typed threshold differs from the saved one: the wizard would fit against the wrong number. */
         val pwmWizardNeedsSave: Boolean
@@ -912,19 +925,6 @@ class DefaultVehicleEditComponent(
         // Back from the wizard (or any screen above): the evidence and the calibration may have moved. Skipped until
         // the form has loaded, because initialize() replaces the whole state and would erase an earlier refresh.
         lifecycle.doOnResume { if (_state.value.savedValues != null) scope.launch { refreshPwm() } }
-        // The evidence is live, not only read on load and resume: a wheel that latches REPORTS while this form is on
-        // screen must stop offering the wizard at once.
-        if (vehicleId != null) {
-            scope.launch {
-                try {
-                    bmsRepository.pwmEvidence(vehicleId).collect { ev -> _state.update { it.copy(pwmEvidence = ev) } }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    println("[VOLTY] pwm evidence stream failed: $e")
-                }
-            }
-        }
         // A CAN scan needs a live link, and whether there is one changes under
         // the form: the rider can arrive here connected, drop, or reconnect. The
         // button follows, rather than being decided once at load.
@@ -1122,7 +1122,21 @@ class DefaultVehicleEditComponent(
                 )
                 observeEnergyRecord(v.id)
                 observeBegodeCurrent(v)
-                refreshPwm()
+                if (v.supportsPwmEstimation) {
+                    scope.launch {
+                        try {
+                            bmsRepository.pwmEvidence(v.id).collect { ev ->
+                                _state.update { it.copy(pwmEvidence = PwmEvidence.monotone(it.pwmEvidence, ev)) }
+                                if (ev == PwmEvidence.REPORTS && _section.value == VehicleEditSection.PWM) onCloseSection()
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            println("[VOLTY] pwm evidence stream failed: $e")
+                        }
+                    }
+                    refreshPwm()
+                }
                 return
             }
         }
@@ -1172,6 +1186,8 @@ class DefaultVehicleEditComponent(
     }
 
     override fun onOpenSection(section: VehicleEditSection) {
+        if (section == VehicleEditSection.PWM && !_state.value.pwmSettingsAvailable) return
+        if (section == VehicleEditSection.MOTOR && !_state.value.hasMotorSettings) return
         _section.value = section
         sectionBackCallback.isEnabled = true
     }
@@ -1287,17 +1303,18 @@ class DefaultVehicleEditComponent(
         }
     }
 
-    override fun onPwmThresholdChanged(text: String) { _state.update { it.copy(pwmThresholdText = text) } }
-    override fun onPwmManualKmhChanged(text: String) { _state.update { it.copy(pwmManualKmhText = text) } }
-    override fun onPwmManualVoltsChanged(text: String) { _state.update { it.copy(pwmManualVoltsText = text) } }
+    override fun onPwmThresholdChanged(text: String) { _state.update { if (it.pwmSettingsAvailable) it.copy(pwmThresholdText = text) else it } }
+    override fun onPwmManualKmhChanged(text: String) { _state.update { if (it.pwmSettingsAvailable) it.copy(pwmManualKmhText = text) else it } }
+    override fun onPwmManualVoltsChanged(text: String) { _state.update { if (it.pwmSettingsAvailable) it.copy(pwmManualVoltsText = text) else it } }
 
     override fun onOpenPwmWizard() {
         val s = _state.value
-        if (!s.isEditing || s.pwmEntry != PwmEntry.WIZARD || s.pwmWizardNeedsSave) return
+        if (!s.pwmSettingsAvailable || s.pwmEntry != PwmEntry.WIZARD || s.pwmWizardNeedsSave) return
         onOpenPwmWizardRequested()
     }
 
     override fun onResetPwmCalibration() {
+        if (!_state.value.pwmSettingsAvailable) return
         val id = vehicleId ?: return
         scope.launch {
             try {
@@ -1313,6 +1330,7 @@ class DefaultVehicleEditComponent(
 
     /** Evidence and calibration, as the repository holds them now. A failed read leaves the screen as it was. */
     private suspend fun refreshPwm() {
+        if (_state.value.sourceVehicle?.supportsPwmEstimation != true) return
         val id = vehicleId ?: return
         val memory = try {
             withContext(pwmIoContext) { bmsRepository.pwmMemory(id) }
@@ -1876,9 +1894,10 @@ private fun Vehicle.withEdits(s: VehicleEditComponent.State): Vehicle? {
         autoVolume = s.autoVolume,
         batteryCapacity = s.batteryCapacity,
         // Like the alert fields: a value the rider did not touch keeps whatever the row holds now.
-        pwmAlarmThresholdPercent = s.alertValue(s.pwmThresholdPercent, pwmAlarmThresholdPercent) { it.pwmThresholdPercent }
-            ?: pwmAlarmThresholdPercent,
-        pwmManual = s.alertValue(s.pwmManual, pwmManual) { it.pwmManual }
+        pwmAlarmThresholdPercent = if (s.pwmSettingsAvailable)
+            s.alertValue(s.pwmThresholdPercent, pwmAlarmThresholdPercent) { it.pwmThresholdPercent } ?: pwmAlarmThresholdPercent
+        else pwmAlarmThresholdPercent,
+        pwmManual = if (s.pwmSettingsAvailable) s.alertValue(s.pwmManual, pwmManual) { it.pwmManual } else pwmManual
     )
 }
 

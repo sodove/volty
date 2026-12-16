@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.presentation.vehicle.info
 
+import ru.sodovaya.volty.domain.pwm.PwmMemory
+import ru.sodovaya.volty.domain.pwm.PwmEvidence
 import ru.sodovaya.volty.domain.alert.AlertLevel
 import ru.sodovaya.volty.domain.alert.AlertRule
 import ru.sodovaya.volty.domain.alert.AlertAvailability
@@ -417,5 +419,14 @@ class VehicleInfoModelTest {
                 InfoSectionKind.ENERGY, InfoSectionKind.RANGE, InfoSectionKind.ALERTS, InfoSectionKind.DEVICE_FACTS),
             kinds,
         )
+    }
+
+    @Test fun staleWheelEvidenceCannotMaskAVescReadingOrOfferACalibration() {
+        val sample = ControllerData(dutyPercent = 37f, hasDuty = true, isConnected = true)
+        val data = VehicleData(controllers = listOf(controllerState(bike.controllers.single(), sample)), motion = sample)
+        val shown = vehicleInfoOf(bike, true, data, sample, emptyList(), null, null, availabilityFor(bike, sample),
+            UnitSystem.METRIC, 100_000L, pwm = PwmMemory(null, PwmEvidence.NEVER_REPORTED))
+        assertTrue(shown.section(InfoSectionKind.PWM).isEmpty())
+        assertEquals("37.0" to InfoUnit.PERCENT, shown.row(InfoSectionKind.CONTROLLERS, InfoLabel.DUTY).vu())
     }
 }

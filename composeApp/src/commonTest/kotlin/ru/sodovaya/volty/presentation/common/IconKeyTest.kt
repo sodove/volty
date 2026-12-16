@@ -7,11 +7,11 @@ class IconKeyTest {
 
     @Test
     fun `unicycle key uses the wheel avatar`() {
-        assertEquals("🛞", iconKeyToEmoji("unicycle"))
+        assertEquals("unicycle", vehicleIconKey("unicycle"))
     }
 
     @Test
     fun `legacy wheel key uses the wheel avatar`() {
-        assertEquals("🛞", iconKeyToEmoji("wheel"))
+        assertEquals("unicycle", vehicleIconKey("wheel"))
     }
 }

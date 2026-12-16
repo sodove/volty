@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle.wizard
 
+import ru.sodovaya.volty.domain.model.capabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,7 +74,7 @@ import ru.sodovaya.volty.domain.model.BmsType
 import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.domain.repository.DiscoveredDevice
 import ru.sodovaya.volty.presentation.common.bmsTypeLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.vehicle.VEHICLE_ICON_KEYS
 import ru.sodovaya.volty.presentation.picker.ScannedAdd
 import ru.sodovaya.volty.presentation.picker.SignalProximity
@@ -135,7 +140,7 @@ private fun ArchetypeScreen(component: SetupWizardComponent.ArchetypeStage) {
     ) {
         Text(
             stringResource(Res.string.wizard_what_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold
         )
         Text(
@@ -147,14 +152,14 @@ private fun ArchetypeScreen(component: SetupWizardComponent.ArchetypeStage) {
             ArchetypeChoice(
                 selected = state.archetype == VehicleArchetype.WHEEL,
                 title = Res.string.wizard_archetype_wheel,
-                caption = Res.string.wizard_archetype_wheel_caption,
+                iconKey = "unicycle",
                 onClick = { component.onArchetypeSelected(VehicleArchetype.WHEEL) },
                 modifier = Modifier.weight(1f)
             )
             ArchetypeChoice(
                 selected = state.archetype == VehicleArchetype.SCOOTER,
                 title = Res.string.wizard_archetype_scooter,
-                caption = Res.string.wizard_archetype_scooter_caption,
+                iconKey = "scooter",
                 onClick = { component.onArchetypeSelected(VehicleArchetype.SCOOTER) },
                 modifier = Modifier.weight(1f)
             )
@@ -163,19 +168,24 @@ private fun ArchetypeScreen(component: SetupWizardComponent.ArchetypeStage) {
             ArchetypeChoice(
                 selected = state.archetype == VehicleArchetype.BICYCLE,
                 title = Res.string.wizard_archetype_bicycle,
-                caption = Res.string.wizard_archetype_bicycle_caption,
+                iconKey = "ebike",
                 onClick = { component.onArchetypeSelected(VehicleArchetype.BICYCLE) },
                 modifier = Modifier.weight(1f)
             )
             ArchetypeChoice(
                 selected = state.archetype == VehicleArchetype.CUSTOM,
                 title = Res.string.wizard_archetype_custom,
-                caption = Res.string.wizard_archetype_custom_caption,
+                iconKey = "custom",
                 onClick = { component.onArchetypeSelected(VehicleArchetype.CUSTOM) },
                 modifier = Modifier.weight(1f)
             )
         }
-        Hint(stringResource(Res.string.wizard_custom_hint))
+        Hint(stringResource(when (state.archetype) {
+            VehicleArchetype.WHEEL -> Res.string.wizard_archetype_wheel_caption
+            VehicleArchetype.SCOOTER -> Res.string.wizard_archetype_scooter_caption
+            VehicleArchetype.BICYCLE -> Res.string.wizard_archetype_bicycle_caption
+            VehicleArchetype.CUSTOM -> Res.string.wizard_archetype_custom_caption
+        }))
     }
 }
 
@@ -392,12 +402,9 @@ private fun ReviewScreen(component: SetupWizardComponent.ReviewStage) {
                         .clickable(enabled = !state.saving) { component.onIconChanged(key) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = iconKeyToEmoji(key),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 16.sp
-                    )
+                    val ink = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    VehicleMark(key, Modifier.size(28.dp), ink,
+                        if (selected) ink else MaterialTheme.colorScheme.primary, describe = true)
                 }
             }
         }
@@ -524,7 +531,9 @@ private fun WizardPage(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
+                        if (progress == 1) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                        } else Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = panelShape,
                             color = MaterialTheme.colorScheme.surface,
@@ -575,37 +584,27 @@ private fun ProgressDots(active: Int) {
 private fun ArchetypeChoice(
     selected: Boolean,
     title: StringResource,
-    caption: StringResource,
+    iconKey: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurface
-    Surface(
-        modifier = modifier
-            .heightIn(min = 86.dp)
-            .border(
-                width = 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = shape
-            )
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val shape = RoundedCornerShape(22.dp)
+    val colors = MaterialTheme.colorScheme
+    val ink = if (selected) colors.onPrimaryContainer else colors.onSurface
+    Box(
+        modifier = modifier.clip(shape)
+            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+            .then(if (selected) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Text(stringResource(title), fontWeight = FontWeight.SemiBold, color = contentColor)
-            Text(
-                stringResource(caption),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            VehicleMark(iconKey, Modifier.size(78.dp), ink = ink)
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, color = ink)
         }
+        if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.align(Alignment.TopEnd).size(20.dp), tint = colors.primary)
     }
 }
 
@@ -881,28 +880,29 @@ private fun EditableControllerCards(
                     text = { it.label },
                     onSelect = { component.onControllerTypeChanged(controller.key, it) }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val geometry = controller.controllerType.capabilities
+                if (geometry.needsDiameter) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WizardIntField(
                         label = stringResource(Res.string.vehicle_field_wheel_diameter),
                         value = controller.motor.wheelDiameterMm,
                         onChange = { component.onControllerWheelDiameterChanged(controller.key, it) },
                         modifier = Modifier.weight(1f)
                     )
-                    WizardIntField(
+                    if (geometry.needsPolePairs) WizardIntField(
                         label = stringResource(Res.string.vehicle_field_pole_pairs),
                         value = controller.motor.polePairs,
                         onChange = { component.onControllerPolePairsChanged(controller.key, it) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WizardFloatField(
+                if (geometry.needsDiameter || controller.showsCanId) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (geometry.needsDiameter) WizardFloatField(
                         label = stringResource(Res.string.vehicle_field_gear_ratio),
                         value = controller.motor.gearRatio,
                         onChange = { component.onControllerGearRatioChanged(controller.key, it) },
                         modifier = Modifier.weight(1f)
                     )
-                    WizardIntField(
+                    if (controller.showsCanId) WizardIntField(
                         label = stringResource(Res.string.vehicle_field_can_id),
                         value = controller.canId,
                         onChange = { component.onControllerCanIdChanged(controller.key, it) },

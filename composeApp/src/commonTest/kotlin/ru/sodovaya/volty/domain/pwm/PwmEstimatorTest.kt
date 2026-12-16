@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.domain.pwm
 
+import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.data.ble.VehicleConnection
 import ru.sodovaya.volty.domain.model.BmsData
 import ru.sodovaya.volty.domain.model.Chemistry
@@ -376,5 +377,20 @@ class PwmEstimatorTest {
             )
         }
         assertEquals(PwmEvidence.REPORTS, q.evidence)
+    }
+
+    @Test fun oldWheelCalibrationCannotSupplyOtherControllers() {
+        for (type in listOf(ControllerType.VESC, ControllerType.FARDRIVER, ControllerType.TEVERUN)) {
+            val vehicle = wheel().let { v -> v.copy(controllers = v.controllers.map { it.copy(controllerType = type) }) }
+            val rig = Rig(vehicle, memory = provenWithMeasured)
+            rig.step(speed = 60f, duty = 0f, alarm = true)
+            assertEquals(DutySource.MEASURED, rig.motion.dutySource, type.name)
+            assertEquals(type == ControllerType.VESC, rig.motion.hasDuty, type.name)
+            assertEquals(0f, rig.motion.dutyPercent)
+            assertEquals(null, rig.motion.wheelPwmAlarm)
+            rig.step(duty = 35f)
+            if (type == ControllerType.VESC) assertEquals(35f, rig.motion.dutyPercent)
+            else assertFalse(rig.motion.hasDuty)
+        }
     }
 }

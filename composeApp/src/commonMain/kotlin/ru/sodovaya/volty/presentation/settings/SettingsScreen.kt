@@ -91,7 +91,7 @@ import ru.sodovaya.volty.presentation.common.LocalVoltyDarkTheme
 import ru.sodovaya.volty.presentation.common.vehicleSourceLabel
 import ru.sodovaya.volty.presentation.common.chemistryLabel
 import ru.sodovaya.volty.presentation.common.dashboardStyleLabel
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.common.supportsDynamicColor
 import ru.sodovaya.volty.util.UnitSystem
 import org.jetbrains.compose.resources.stringResource
@@ -1293,7 +1293,7 @@ private fun VehicleRow(vehicle: Vehicle, onEdit: () -> Unit) {
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
-            Text(iconKeyToEmoji(vehicle.iconKey), color = MaterialTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            VehicleMark(vehicle.iconKey, Modifier.size(26.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)

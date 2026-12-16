@@ -337,7 +337,7 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
 
             SectionLabel(stringResource(Res.string.alerts_notify_section))
             Caption(stringResource(Res.string.alerts_notify_subtitle))
-            for (kind in NotifyKind.entries) {
+            for (kind in state.notificationOptions) {
                 SwitchRow(
                     label = stringResource(kind.labelRes()),
                     subtitle = null,
@@ -347,14 +347,12 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
                 )
             }
 
-            SectionLabel(stringResource(Res.string.alerts_section_thresholds))
-            Caption(stringResource(Res.string.alerts_section_thresholds_subtitle))
-
-            // Every kind, always — including the ones this hardware cannot
-            // supply, which are greyed WITH their reason (F §10). An absent row
-            // leaves the rider wondering; a greyed one teaches them what their
-            // hardware measures.
-            state.kinds.forEach { draft ->
+            // Previously every protocol got every row. Only transient absences need a disabled row.
+            if (state.visibleKinds.isNotEmpty()) {
+                SectionLabel(stringResource(Res.string.alerts_section_thresholds))
+                Caption(stringResource(Res.string.alerts_section_thresholds_subtitle))
+            }
+            state.visibleKinds.forEach { draft ->
                 AlertKindCard(
                     draft = draft,
                     onEnabledChanged = { on -> component.onKindEnabledChanged(draft.kind, on) },

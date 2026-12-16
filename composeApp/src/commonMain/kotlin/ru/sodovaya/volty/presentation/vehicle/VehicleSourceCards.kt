@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle
 
+import ru.sodovaya.volty.domain.model.capabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,7 +123,7 @@ internal fun ControllerSourceCard(
                 linkAddresses = linkAddresses,
                 onAddressChanged = { component.onControllerAddressChanged(draft.key, it) }
             )
-            IntField(
+            if (draft.showsCanId) IntField(
                 stringResource(Res.string.vehicle_field_can_id),
                 draft.canId
             ) { component.onControllerCanIdChanged(draft.key, it) }
@@ -179,7 +180,7 @@ internal fun ControllerMotorCard(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        IntField(
+        if (draft.controllerType.capabilities.needsPolePairs) IntField(
             stringResource(Res.string.vehicle_field_pole_pairs),
             draft.motor.polePairs
         ) { component.onControllerPolePairsChanged(draft.key, it) }

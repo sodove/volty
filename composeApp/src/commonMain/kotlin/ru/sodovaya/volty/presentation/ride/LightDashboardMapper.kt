@@ -112,6 +112,13 @@ object LightDashboardMapper {
     fun speedFraction(motion: ControllerData, maxSpeedKmh: Float, gpsSpeedKmh: Float? = null): Float =
         RideSpeed.fraction(motion, maxSpeedKmh, gpsSpeedKmh)
 
+    /** The same graph stays on every dashboard. Missing samples cannot establish even a zero peak. */
+    fun peakCaption(ridePeak: Float, samples: List<Float>, motion: ControllerData): String {
+        val peak = ridePeak.takeIf { it.isFinite() && it > 0f }
+            ?: samples.asSequence().filter { it.isFinite() }.maxOrNull() ?: return "—"
+        return dutyPeakLabel(peak, dutyIsEstimated(motion), dutyIsAtCeiling(motion))
+    }
+
     /** The graph's peak caption; an estimated peak keeps the "~" so the graph cannot read as a measurement. */
     fun dutyPeakLabel(peakPercent: Float, estimated: Boolean, atCeiling: Boolean = false): String =
         if (estimated && atCeiling) "max ≥100%"

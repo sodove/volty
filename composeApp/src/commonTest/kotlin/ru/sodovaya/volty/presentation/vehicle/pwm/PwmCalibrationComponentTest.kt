@@ -366,4 +366,25 @@ class PwmCalibrationComponentTest {
         r.component.onCancel()
         assertFalse(mute.isActive(), "released before navigating, not left to doOnDestroy")
     }
+
+    @Test fun restoredWizardRejectsNonWheelWithOldNeverReportedEvidence() = runTest {
+        for (type in listOf(ControllerType.VESC, ControllerType.TEVERUN, ControllerType.FARDRIVER)) {
+            val r = rig(t4.copy(controllers = listOf(t4.controllers.single().copy(controllerType = type))))
+            runCurrent()
+            assertEquals(PwmWizardStep.BLOCKED, r.component.state.value.wizard.step, type.name)
+        }
+    }
+
+
+    @Test fun staleWizardCannotStartAgainstAnIneligibleLiveControllerWithTheSameVehicleId() = runTest {
+        val r = rig()
+        connect(r)
+        r.bms.activeVehicle.value = t4.copy(controllers = listOf(t4.controllers.single().copy(controllerType = ControllerType.VESC)))
+        r.send(0f, false)
+        runCurrent()
+        r.component.onStart()
+        runCurrent()
+        assertFalse(r.component.state.value.connected)
+        assertFalse(r.component.state.value.wizard.step == PwmWizardStep.THRESHOLD)
+    }
 }

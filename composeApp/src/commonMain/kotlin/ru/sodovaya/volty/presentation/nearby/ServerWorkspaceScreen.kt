@@ -4,14 +4,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,18 +34,6 @@ internal fun ServerWorkspaceScreen(
     val enabled = !state.commands.busy && !state.channelDeletion.busy && state.actorId != null
     val mutationEnabled = enabled && !state.channelCreation.busy && !state.invitations.busy && !state.acceptance.busy && !state.invitationManagement.revoking
         Column(modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(state.section==ServerWorkspaceSection.MY_SERVERS) {
-                Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedButton(onClick=presenter::openCatalog,enabled=enabled,modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.Search,contentDescription=null,modifier=Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(Res.string.nearby_servers_find))
-                    }
-                    FilledTonalIconButton(onClick=presenter::openCreate,enabled=mutationEnabled) {
-                        Icon(Icons.Default.Add,contentDescription=stringResource(Res.string.nearby_create))
-                    }
-                }
-            }
             state.commands.error?.let { Text(stringResource(it.workspaceMessage()),color=MaterialTheme.colorScheme.error) }
             if(state.commands.cleanupPending) Text(stringResource(Res.string.nearby_servers_cleanup_pending))
             if(state.commands.busy || state.channelDeletion.busy || state.channelCreation.busy || state.invitations.busy || state.acceptance.busy || state.invitationManagement.revoking) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -99,18 +90,66 @@ internal fun ServerWorkspaceScreen(
 private fun ServerListPane(state: ServerWorkspaceUiState,presenter: ServerWorkspacePresenter,catalog: Boolean,modifier: Modifier) {
     val page=if(catalog) state.browser.catalog else state.browser.memberships
     val enabled=!state.commands.busy && !state.channelDeletion.busy && state.actorId!=null
-    LazyColumn(modifier.fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(bottom=12.dp)) {
+    val mutationEnabled=enabled && !state.channelCreation.busy && !state.invitations.busy && !state.acceptance.busy && !state.invitationManagement.revoking
+    LazyColumn(modifier.fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=12.dp,bottom=20.dp)) {
+        if(!catalog) item {
+            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    onClick=presenter::openCatalog,
+                    enabled=enabled,
+                    modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),
+                    shape=RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Default.Search,contentDescription=null,modifier=Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(Res.string.nearby_servers_find),Modifier.weight(1f))
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val joinByCode: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        OutlinedButton(
+                            onClick=presenter::openInvitationAcceptance,
+                            enabled=mutationEnabled,
+                            modifier=buttonModifier.heightIn(min=48.dp),
+                            contentPadding=PaddingValues(horizontal=10.dp, vertical=10.dp),
+                            shape=RoundedCornerShape(14.dp),
+                        ) { Text(stringResource(Res.string.nearby_invitations_join)) }
+                    }
+                    val create: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        FilledTonalButton(
+                            onClick=presenter::openCreate,
+                            enabled=mutationEnabled,
+                            modifier=buttonModifier.heightIn(min=48.dp),
+                            contentPadding=PaddingValues(horizontal=10.dp, vertical=10.dp),
+                            shape=RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Default.Add,contentDescription=null,modifier=Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(Res.string.nearby_create))
+                        }
+                    }
+                    if(maxWidth<310.dp || LocalDensity.current.fontScale>=1.15f) {
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            joinByCode(Modifier.fillMaxWidth())
+                            create(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            joinByCode(Modifier.weight(1.35f))
+                            create(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
         if(catalog) item {
             OutlinedTextField(value=state.query,onValueChange=presenter::setQuery,enabled=enabled,singleLine=true,
-                label={Text(stringResource(Res.string.nearby_servers_search))},modifier=Modifier.fillMaxWidth())
+                leadingIcon={Icon(Icons.Default.Search,contentDescription=null)},
+                label={Text(stringResource(Res.string.nearby_servers_search))},modifier=Modifier.fillMaxWidth(),
+                shape=RoundedCornerShape(16.dp))
         }
         item {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(if(catalog) Res.string.nearby_servers_catalog else Res.string.nearby_servers_mine),
-                Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(!catalog) TextButton(onClick=presenter::openInvitationAcceptance,
-                enabled=enabled && !state.channelCreation.busy && !state.invitations.busy && !state.acceptance.busy && !state.invitationManagement.revoking) {
-                Text(stringResource(Res.string.nearby_invitations_join),style=MaterialTheme.typography.labelMedium)
-            }
+                Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick={presenter.refreshList(catalog)},enabled=enabled && !page.loading) {
                 Icon(Icons.Default.Refresh,contentDescription=stringResource(Res.string.nearby_refresh))
             }
@@ -120,22 +159,32 @@ private fun ServerListPane(state: ServerWorkspaceUiState,presenter: ServerWorksp
         if(page.items?.isEmpty()==true && !page.loading) item {
             Text(stringResource(if(catalog) Res.string.nearby_servers_catalog_empty else Res.string.nearby_servers_empty))
         }
-        items(page.items.orEmpty(),key={it.id}) {server ->
+        itemsIndexed(page.items.orEmpty(),key={_,it -> it.id}) {index,server ->
             Surface(onClick={if(catalog) presenter.joinPublic(server.id) else presenter.openServer(server.id)},
-                enabled=enabled && (!catalog || (!state.channelCreation.busy && !state.invitations.busy && !state.acceptance.busy && !state.invitationManagement.revoking)),
-                modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)) {
-                Row(Modifier.padding(vertical=12.dp,horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(12.dp),modifier=Modifier.size(44.dp)) {
-                        Box(contentAlignment=Alignment.Center) {Text(server.name.trim().take(1).uppercase(),style=MaterialTheme.typography.titleMedium)}
+                enabled=if(catalog) mutationEnabled else enabled,
+                modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
+                val accent=when(index%3) {
+                    0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                    1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                }
+                Row(Modifier.padding(vertical=14.dp,horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Surface(color=accent.first,shape=RoundedCornerShape(14.dp),modifier=Modifier.size(44.dp)) {
+                        Box(contentAlignment=Alignment.Center) {Text(server.name.trim().take(1).uppercase(),style=MaterialTheme.typography.titleMedium,color=accent.second)}
                     }
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Text(server.name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text(stringResource(if(server.visibility==CommunityVisibility.PUBLIC) Res.string.nearby_servers_public else Res.string.nearby_servers_private),
-                        style=MaterialTheme.typography.labelMedium)
-                    if(server.description.isNotBlank()) Text(server.description,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+                        Text(server.name,style=MaterialTheme.typography.titleMedium)
+                        Text(stringResource(if(server.visibility==CommunityVisibility.PUBLIC) Res.string.nearby_servers_public else Res.string.nearby_servers_private),
+                            style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(server.description.isNotBlank()) Text(server.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(stringResource(if(catalog) Res.string.nearby_servers_join else Res.string.nearby_servers_open),
-                        style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                    if(catalog) {
+                        Text(stringResource(Res.string.nearby_servers_join),style=MaterialTheme.typography.labelMedium,
+                            modifier=Modifier.widthIn(max=96.dp),color=MaterialTheme.colorScheme.primary)
+                    } else {
+                        Icon(Icons.Default.ChevronRight,contentDescription=stringResource(Res.string.nearby_servers_open),
+                            tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

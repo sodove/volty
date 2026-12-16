@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import org.jetbrains.compose.resources.stringResource
-import ru.sodovaya.volty.presentation.common.iconKeyToEmoji
+import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.history.HistoryTotal
 import ru.sodovaya.volty.presentation.history.historyTotalPrefix
 import ru.sodovaya.volty.presentation.history.text
@@ -70,7 +70,7 @@ internal fun SocRing(percent: Double?, size: Dp = 92.dp, stroke: Dp = 9.dp, capt
 internal fun VehicleBadge(iconKey: String?, size: Dp = 46.dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center) {
-        Text(iconKeyToEmoji(iconKey), fontSize = (size.value * 0.5f).sp)
+        VehicleMark(iconKey, Modifier.size(size * .79f), ink = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

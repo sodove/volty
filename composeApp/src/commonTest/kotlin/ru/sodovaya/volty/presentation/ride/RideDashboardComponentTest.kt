@@ -2351,7 +2351,10 @@ class RideDashboardComponentTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repo = FakeBmsRepo()
         // Every notify switch off, and no duty rule at all: the banner row is the rider's eyes, not a notification.
-        repo.activeVehicle.value = alertVehicle(notify = emptySet()).copy(motionAlerts = emptyList())
+        repo.activeVehicle.value = alertVehicle(notify = emptySet()).copy(
+            controllers = listOf(Controller(0, "Wheel", ControllerType.BEGODE, "AA:BB")),
+            motionAlerts = emptyList()
+        )
         val c = component(repo, faultLingerSeconds = 10)
         advanceUntilIdle()
         val start = Instant.fromEpochSeconds(52_000)
@@ -2373,5 +2376,25 @@ class RideDashboardComponentTest {
         assertEquals(false, alertRows(c).single().active, "held after it ends")
         emit(14_000, false); advanceUntilIdle()
         assertTrue(alertRows(c).isEmpty(), "gone ten seconds after it cleared")
+    }
+
+    @Test fun changingControllersPreservesTheDutyDialWithoutInventingAReading() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repo = FakeBmsRepo()
+        val vesc = vehicleWith(DashboardStyle.CLEAN, SecondaryGauge.DUTY)
+        repo.activeVehicle.value = vesc
+        val c = component(repo)
+        advanceUntilIdle()
+        assertEquals(SecondaryGauge.DUTY, c.state.value.secondary)
+        for (type in listOf(ControllerType.TEVERUN, ControllerType.FARDRIVER)) {
+            repo.activeVehicle.value = vesc.copy(controllers = listOf(Controller(0, "Scooter", type, "AA:BB")))
+            repo.emitMotion(ControllerData(isConnected = true, hasDuty = false, dutyPercent = 99f))
+            advanceUntilIdle()
+            assertEquals(SecondaryGauge.DUTY, c.state.value.secondary)
+            assertEquals("DUTY", c.state.value.secondaryReadout.label)
+            assertEquals("—", c.state.value.secondaryReadout.value)
+        }
+        assertEquals("—", LightDashboardMapper.peakCaption(0f, emptyList(), ControllerData()))
+        assertEquals("max 0%", LightDashboardMapper.peakCaption(0f, listOf(0f), ControllerData(isConnected = true)))
     }
 }

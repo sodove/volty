@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.domain.stats
 
+import ru.sodovaya.volty.domain.model.DutySource
 import ru.sodovaya.volty.domain.alert.MotionAlertKind
 import ru.sodovaya.volty.domain.alert.valueFor
 import ru.sodovaya.volty.domain.model.Controller
@@ -633,5 +634,31 @@ class MotionAggregatorTest {
         val two = MotionAggregator.aggregate(listOf(state(0, a),
             state(1, ControllerData(faults = listOf("HALL"), isConnected = true))))
         assertEquals(listOf("c0: OVERTEMP", "c1: HALL"), two.faults)
+    }
+
+    @Test fun unsupportedFieldsCannotOutrankTheOtherController() {
+        val scooter = ControllerState(ctrl(1).copy(controllerType = ControllerType.TEVERUN),
+            ControllerData(hasDuty = true, dutyPercent = 99f, dutySource = DutySource.ESTIMATED,
+                dutyAtCeiling = true, wheelPwmAlarm = true, escTempC = 120f), isOnline = true)
+        val mixed = MotionAggregator.aggregate(listOf(scooter, state(0, ControllerData(dutyPercent = 37f, escTempC = 33f))))
+        assertTrue(mixed.hasDuty)
+        assertEquals(37f, mixed.dutyPercent)
+        assertEquals(DutySource.MEASURED, mixed.dutySource)
+        assertFalse(mixed.dutyAtCeiling)
+        assertNull(mixed.wheelPwmAlarm)
+        assertEquals(33f, mixed.escTempC)
+        val single = MotionAggregator.aggregate(listOf(scooter))
+        assertFalse(single.hasDuty)
+        assertFalse(single.hasEscTemp)
+    }
+
+    @Test fun aControllerWithNoPowerChannelCannotAddPhantomWatts() {
+        for (type in listOf(ControllerType.KELLY, ControllerType.NINEBOT)) {
+            val phantom = ControllerState(ctrl(1).copy(controllerType = type),
+                ControllerData(hasPower = true, powerW = 4200f), isOnline = true)
+            val mixed = MotionAggregator.aggregate(listOf(state(0, ControllerData(powerW = 300f)), phantom))
+            assertFalse(mixed.hasPower)
+            assertEquals(300f, mixed.powerW)
+        }
     }
 }

@@ -1,6 +1,7 @@
 package ru.sodovaya.volty.domain.alert
 
-import ru.sodovaya.volty.domain.model.Controller
+import ru.sodovaya.volty.domain.model.capabilities
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import ru.sodovaya.volty.domain.model.ControllerData
 import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.domain.model.DutySource
@@ -170,26 +171,13 @@ val AlertAvailability.isConfigurable: Boolean get() = this !is AlertAvailability
  *   measured zero.
  */
 internal val ControllerType.reportsDuty: Boolean
-    get() = when (this) {
-        ControllerType.VESC -> true
-        ControllerType.BEGODE, ControllerType.SV_WHEEL -> true
-        ControllerType.FARDRIVER -> false
-        ControllerType.KELLY -> false
-        ControllerType.NINEBOT -> false
-        ControllerType.NINEBOT_LEGACY -> false
-        ControllerType.KINGSONG -> false
-        ControllerType.INMOTION -> true
-        ControllerType.VETERAN -> true
-        ControllerType.NOSFET -> true
-        ControllerType.TEVERUN -> false
-    }
+    get() = capabilities.reportsDuty
 
 /**
  * Which motion alerts this vehicle's hardware can supply, for every
- * [MotionAlertKind] — including the ones it cannot, which the settings screen
- * still shows, greyed, **with the reason in words** (`F §10`). An absent row
- * leaves the rider wondering; a greyed row with an explanation teaches them what
- * their hardware measures.
+ * [MotionAlertKind]. Retraction of the old F §10 UI rule: the editor now hides
+ * statically unsupported kinds. Temporarily missing readings still get a reason
+ * and diagnostics retain the entire map.
  *
  * [latestMotion] is the vehicle-level motion aggregate
  * ([ru.sodovaya.volty.domain.repository.BmsRepository.activeMotion]) — **or null
@@ -236,7 +224,7 @@ fun availabilityFor(
     }
     val observedSample = latestMotion?.takeIf { it.isConnected }
     return MotionAlertKind.entries.associateWith { kind ->
-        availabilityOf(kind, controllers, observedSample)
+        availabilityOf(kind, vehicle, observedSample)
     }
 }
 
@@ -245,7 +233,7 @@ fun availabilityFor(
  * [MotionAlertKind.DUTY], and only while the estimate is actually being published - an observed sample with
  * [ControllerData.hasDuty] true AND [ControllerData.dutySource] ESTIMATED. An estimate that is not being published
  * (an unproven or uncalibrated wheel publishes `hasDuty = false`) is not on offer, so it carries no caption, and
- * [availabilityFor] has already refused to arm it: availability follows `hasDuty`, never the source label.
+ * [availabilityFor] has already refused to arm it: the source also has to be possible on this vehicle.
  *
  * Disconnected placeholders are discarded exactly as [availabilityFor] does.
  */
@@ -256,70 +244,33 @@ fun estimatedKinds(latestMotion: ControllerData?): Set<MotionAlertKind> {
 
 private fun availabilityOf(
     kind: MotionAlertKind,
-    controllers: List<Controller>,
+    vehicle: Vehicle,
     latestMotion: ControllerData?
 ): AlertAvailability = when (kind) {
-    // Duty is decided in BOTH layers, like every other kind — the difference
-    // is only that its layer 1 can rule it out on its own.
-    //
-    // Layer 1, the protocol: a vehicle whose controllers ALL lack duty cannot
-    // have it, and no sample can rescue that (a Kelly's `dutyPercent` field is
-    // not a duty measurement whatever arrives in it). One controller that
-    // reports duty is enough, because the vehicle-level aggregate folds them
-    // together.
-    //
-    // Layer 2, the sample (`D §7.2`, added by Part D Task 4): "this protocol
-    // reports duty" is not the same statement as "this wheel's firmware fills
-    // the field in". Begode latches WheelLog's `truePWM` on the first non-zero
-    // reading and publishes 0 until then — indistinguishable from a genuine
-    // 0 % — so a firmware that never reports PWM would leave the ШИМ alarm
-    // displayed as armed and permanently unable to fire. ControllerData.hasDuty
-    // is what tells the two apart; it defaults to true, so every other decoder
-    // reaches Available exactly as before.
-    //
-    // No sample ⇒ Unknown, never Unavailable, for the same reason as the sensor
-    // kinds: the rider opening settings while disconnected must keep their
-    // thresholds editable (isConfigurable) and must never be told their
-    // hardware lacks something we have not looked for.
-    //
-    // HAZARD for Part H (and any future non-duty decoder): MotionAggregator
-    // folds duty as `maxOf { it.dutyPercent }`. On a mixed VESC + Kelly vehicle
-    // DUTY is Available — correctly, the VESC supplies it — and the aggregate
-    // takes the max across BOTH controllers. A Kelly decoder that writes a
-    // non-zero `dutyPercent` into a field the protocol does not actually report
-    // would therefore raise the alarm on a number that is not a duty
-    // measurement. `H §7`'s table already says `dutyPercent = 0`; keep it there.
+    // A real zero is a reading. A missing, non-finite or inapplicable estimate is not.
     MotionAlertKind.DUTY ->
-        if (!controllers.any { it.controllerType.reportsDuty }) {
-            AlertAvailability.Unavailable(
-                AlertUnavailableReason.ControllerReportsNoDuty(
-                    // Same "lowest index wins" rule as Vehicle.primaryController,
-                    // spelled out because that helper's nullable type does not
-                    // reflect the non-emptiness already established above — and a
-                    // fallback elvis here would imply a nullability that cannot
-                    // occur. Sound ONLY here: this branch is reached when every
-                    // controller is equally unable, so any of them represents the
-                    // vehicle. The observed branch below must NOT name one — see
-                    // [AlertUnavailableReason.ControllerHasNotReportedDuty].
-                    controllers.minBy { it.index }.controllerType
-                )
-            )
+        if (vehicle.controllers.none { it.controllerType.reportsDuty }) {
+            AlertAvailability.Unavailable(AlertUnavailableReason.ControllerReportsNoDuty(
+                vehicle.controllers.minBy { it.index }.controllerType
+            ))
         } else {
             observed(latestMotion, AlertUnavailableReason.ControllerHasNotReportedDuty) {
-                it.hasDuty
+                it.hasDuty && it.dutyPercent.isFinite() &&
+                    (it.dutySource == DutySource.MEASURED || vehicle.supportsPwmEstimation)
             }
         }
 
-    // The rest are sensor questions, answerable only from a live sample.
     MotionAlertKind.SPEED -> observed(latestMotion, AlertUnavailableReason.NoSpeedSource) {
         it.speedSource != SpeedSource.NONE
     }
-    MotionAlertKind.MOTOR_TEMP -> observed(latestMotion, AlertUnavailableReason.NoMotorTempSensor) {
-        it.hasMotorTemp
-    }
-    MotionAlertKind.ESC_TEMP -> observed(latestMotion, AlertUnavailableReason.NoEscTempSensor) {
-        it.hasEscTemp
-    }
+    MotionAlertKind.MOTOR_TEMP ->
+        if (vehicle.controllers.none { it.controllerType.capabilities.motorTemperature })
+            AlertAvailability.Unavailable(AlertUnavailableReason.NoMotorTempSensor)
+        else observed(latestMotion, AlertUnavailableReason.NoMotorTempSensor) { it.hasMotorTemp && it.motorTempC.isFinite() }
+    MotionAlertKind.ESC_TEMP ->
+        if (vehicle.controllers.none { it.controllerType.capabilities.escTemperature })
+            AlertAvailability.Unavailable(AlertUnavailableReason.NoEscTempSensor)
+        else observed(latestMotion, AlertUnavailableReason.NoEscTempSensor) { it.hasEscTemp && it.escTempC.isFinite() }
 }
 
 /** Layer 2: with no sample there is nothing to observe, so the answer is Unknown — not "missing". */

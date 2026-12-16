@@ -5,6 +5,7 @@
 // See README.md and LICENSE in this directory.
 package ru.sodovaya.volty.presentation.history
 
+import ru.sodovaya.volty.presentation.common.SectionTabs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -100,12 +101,14 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
         if (content.phase == HistoryScreenPhase.CATALOG) HistoryRecordingPanel(state.recording,
             owner::startRecording, owner::stopRecording, requestRecordingLocation,
             Modifier.fillMaxWidth().heightIn(max = recordingHeight), reduceMotion)
-        if (state.favorites.available) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!favoritesTab, { favoritesTab = false }, label = { Text(stringResource(Res.string.history_title), maxLines = 1) })
-            FilterChip(favoritesTab, { deletionSelection = null; favoritesTab = true },
-                label = { Text(stringResource(Res.string.history_favorites), maxLines = 1) })
-        }
+        if (state.favorites.available) SectionTabs(
+            left = stringResource(Res.string.history_all_rides),
+            right = stringResource(Res.string.history_favorites),
+            rightSelected = favoritesTab,
+            onLeft = { favoritesTab = false },
+            onRight = { deletionSelection = null; favoritesTab = true },
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
         if (favoritesTab) HistoryFavoritesScreen(state.favorites, state.selectedFavorite?.id,
             { listOpen = false; owner.openFavorite(it) }, owner::loadFavorites, owner::loadOlderFavorites,
             owner::deleteFavorite, Modifier.fillMaxWidth().weight(1f), favoritesList)
@@ -114,34 +117,27 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
             val selectedRides = if (selection == null) emptyList() else state.catalog.rides.filter {
                 canRequestRideDeletion(it) && it.favoriteSource() in selection
             }
-            if (state.deletion.available) {
+            if (selection != null && state.deletion.available) {
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selection == null) {
-                        if (state.catalog.rides.any(::canRequestRideDeletion)) {
-                            TextButton(onClick = { deletionSelection = emptySet() }) {
-                                Text(stringResource(Res.string.history_rides_select))
-                            }
-                        }
-                    } else {
-                        TextButton(onClick = { deletionSelection = null }) {
-                            Text(stringResource(Res.string.history_ride_delete_cancel))
-                        }
-                        TextButton(
-                            onClick = { owner.requestRideDeletion(selectedRides) },
-                            enabled = selectedRides.isNotEmpty() && !state.deletion.busy,
-                        ) {
-                            Text(stringResource(Res.string.history_rides_delete_selected))
-                        }
-                        Text(stringResource(Res.string.history_rides_selected_count, selectedRides.size),
-                            Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { deletionSelection = null }) {
+                        Text(stringResource(Res.string.history_ride_delete_cancel))
                     }
+                    TextButton(
+                        onClick = { owner.requestRideDeletion(selectedRides) },
+                        enabled = selectedRides.isNotEmpty() && !state.deletion.busy,
+                    ) {
+                        Text(stringResource(Res.string.history_rides_delete_selected))
+                    }
+                    Text(stringResource(Res.string.history_rides_selected_count, selectedRides.size),
+                        Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
                 }
             }
             HistoryRideList(state.catalog, state.selectedRideId, openRide, owner::refresh, owner::loadOlder,
                 Modifier.fillMaxWidth().weight(1f), vehicleNames, state.previews, reduceMotion,
                 owner::setVisibleRides, owner::retryPreview, catalogList, state.previewImages, state.previewRevision,
                 owner::setVisiblePreviewImages,
+                onStartSelection = if (state.deletion.available) ({ deletionSelection = emptySet() }) else null,
                 onDelete = if (state.deletion.available) owner::requestRideDeletion else null,
                 cardStats = state.cardStats, selection = selection, onToggleSelection = { ride ->
                     deletionSelection?.let { current ->

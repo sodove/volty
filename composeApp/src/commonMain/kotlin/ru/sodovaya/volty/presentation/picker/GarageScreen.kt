@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.presentation.picker
 
+import ru.sodovaya.volty.presentation.common.VehicleMark
+import ru.sodovaya.volty.presentation.common.RideLandscape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -10,6 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,10 +100,27 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
             SectionLabel(stringResource(Res.string.garage_new_nearby))
         }
         if (state.savedLoaded) item(key = "garage-actions") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                if (hero != null) TextButton(onClick = component::onAddNewBattery) { Text(stringResource(Res.string.garage_add)) }
-                TextButton(onClick = { component.onTryDemo(DemoProfile.SCOOTER) }) { Text(stringResource(Res.string.garage_demo_scooter)) }
-                TextButton(onClick = { component.onTryDemo(DemoProfile.WHEEL) }) { Text(stringResource(Res.string.garage_demo_wheel)) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (hero != null) OutlinedButton(onClick = component::onAddNewBattery,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text(stringResource(Res.string.garage_add_vehicle))
+                }
+                var demosOpen by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { demosOpen = true }) {
+                        Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(Res.string.garage_try_demo))
+                    }
+                    DropdownMenu(expanded = demosOpen, onDismissRequest = { demosOpen = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.garage_demo_scooter)) },
+                            leadingIcon = { VehicleMark("scooter", Modifier.size(28.dp)) },
+                            onClick = { demosOpen = false; component.onTryDemo(DemoProfile.SCOOTER) })
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.garage_demo_wheel)) },
+                            leadingIcon = { VehicleMark("unicycle", Modifier.size(28.dp)) },
+                            onClick = { demosOpen = false; component.onTryDemo(DemoProfile.WHEEL) })
+                    }
+                }
             }
         }
     }
@@ -118,7 +140,7 @@ private fun ScanChip(found: Int) {
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text.uppercase(), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
+    Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
 }
 
@@ -126,19 +148,29 @@ private fun SectionLabel(text: String) {
 private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, loaded: Boolean, now: Long,
     modifier: Modifier, glanceModifier: Modifier, connecting: Boolean, onConnect: () -> Unit, onDetails: () -> Unit) {
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onDetails)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VehicleBadge(vehicle.iconKey)
-                Column(Modifier.weight(1f).animateContentSize(tween(GLANCE_REVEAL_MILLIS))) {
-                    Text(vehicle.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val distance = glance?.total(HistoryTotalKind.DISTANCE_KM)?.text()
-                    Text(when {
-                        glance != null -> whenText(glance.ride.started.epochMillis, now) + (distance?.let { " · $it" } ?: "")
-                        loaded -> stringResource(Res.string.garage_no_rides)
-                        else -> " "
-                    }, modifier = glanceModifier, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        Box(Modifier.fillMaxWidth().heightIn(min = 126.dp), contentAlignment = Alignment.CenterStart) {
+            RideLandscape(Modifier.matchParentSize())
+            VehicleMark(vehicle.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.35f)
+                .height(110.dp).padding(end = 16.dp))
+            Column(Modifier.fillMaxWidth(.67f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(vehicle.name, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
                 NearPill(near)
+            }
+        }
+        Column(Modifier.padding(16.dp)) {
+            Row(glanceModifier.animateContentSize(tween(GLANCE_REVEAL_MILLIS)),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                val distance = glance?.total(HistoryTotalKind.DISTANCE_KM)?.text()
+                Text(when {
+                    glance != null -> stringResource(Res.string.garage_last_data, whenText(glance.ride.started.epochMillis, now)) +
+                        (distance?.let { " · $it" } ?: "")
+                    loaded -> stringResource(Res.string.garage_no_rides)
+                    else -> " "
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val battery = glance?.battery
             AnimatedVisibility(
@@ -164,11 +196,13 @@ private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, lo
                 }
             }
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onConnect, enabled = !connecting, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = onConnect, enabled = !connecting, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(8.dp), shape = RoundedCornerShape(14.dp)) {
                     if (connecting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text(stringResource(Res.string.vehicle_overview_connect))
                 }
-                FilledTonalButton(onClick = onDetails, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = onDetails, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(8.dp), shape = RoundedCornerShape(14.dp)) {
                     Text(stringResource(Res.string.garage_details))
                 }
             }
@@ -207,7 +241,7 @@ private fun EmptyGarage(onAdd: () -> Unit) {
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("🛞", fontSize = 40.sp)
+            VehicleMark("unicycle", Modifier.size(78.dp))
             Text(stringResource(Res.string.garage_empty_title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(Res.string.garage_empty_text), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)

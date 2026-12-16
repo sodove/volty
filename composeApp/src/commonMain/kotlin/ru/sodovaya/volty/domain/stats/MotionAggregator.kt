@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.domain.stats
 
+import ru.sodovaya.volty.domain.model.DutyCapability
+import ru.sodovaya.volty.domain.model.capabilities
 import ru.sodovaya.volty.domain.model.ControllerData
 import ru.sodovaya.volty.domain.model.ControllerState
 import ru.sodovaya.volty.domain.model.DutySource
@@ -28,11 +30,34 @@ object MotionAggregator {
         partial = controllers.isNotEmpty() && controllers.any { !it.isOnline }
     )
 
+    private const val NO_TEMPERATURE_C = -100f
+
     fun aggregate(controllers: List<ControllerState>): ControllerData {
         val online = controllers.filter { it.isOnline }
         if (online.isEmpty()) return ControllerData(isConnected = false)
 
-        val d = online.map { it.data }
+        // Filter by the origin before folding. On a mixed vehicle the presence of a VESC
+        // does not turn a different controller's placeholder into a measurement.
+        val d = online.map { state ->
+            val c = state.controller.controllerType.capabilities
+            val data = state.data
+            val unsupportedEstimate = data.dutySource == DutySource.ESTIMATED &&
+                (c.duty != DutyCapability.MEASURED_WITH_WHEEL_FALLBACK || controllers.size != 1)
+            if (unsupportedEstimate || (!c.reportsDuty && data.hasDuty) || (!c.wheelAlarm && data.wheelPwmAlarm != null) ||
+                (!c.motorTemperature && data.hasMotorTemp) || (!c.escTemperature && data.hasEscTemp) ||
+                (!c.motionPower && data.hasPower)
+            ) data.copy(
+                hasDuty = c.reportsDuty && data.hasDuty && !unsupportedEstimate,
+                dutySource = if (unsupportedEstimate) DutySource.MEASURED else data.dutySource,
+                dutyAtCeiling = data.dutyAtCeiling && !unsupportedEstimate && c.reportsDuty,
+                wheelPwmAlarm = data.wheelPwmAlarm.takeIf { c.wheelAlarm },
+                wheelPwmAlarmSinceMillis = data.wheelPwmAlarmSinceMillis.takeIf { c.wheelAlarm },
+                hasPower = c.motionPower && data.hasPower,
+                hasMotorTemp = c.motorTemperature && data.hasMotorTemp,
+                escTempC = if (c.escTemperature) data.escTempC else NO_TEMPERATURE_C,
+            ) else data
+        }
+        val dutyContributors = d.measuring { it.hasDuty }
         val labelled = online.size > 1
 
         // Deliberately NOT filtered by `speedKnown`, even though the value fold
@@ -99,7 +124,7 @@ object MotionAggregator {
             // `dutyPercent` its protocol does not actually report would raise
             // the ШИМ alarm on a number that is not a duty measurement. The
             // filter is what makes the availability claim and the number agree.
-            dutyPercent = d.measuring { it.hasDuty }.maxOf { it.dutyPercent },
+            dutyPercent = dutyContributors.maxOf { it.dutyPercent },
             // `any`, exactly like hasMotorTemp below: one controller that
             // MEASURES duty is enough for the vehicle, because the maxOf fold
             // above already carries that controller's real reading. Folding
@@ -110,7 +135,7 @@ object MotionAggregator {
             hasDuty = d.any { it.hasDuty },
             // Fresh only if every contributor that measures duty is fresh: the max above may come from any of them,
             // and a stale one must not be counted as a new measurement (PwmEvidenceProgress ignores !dutyFresh).
-            dutyFresh = d.measuring { it.hasDuty }.all { it.dutyFresh },
+            dutyFresh = dutyContributors.all { it.dutyFresh },
             // Null stays null: no contributor with an alarm signal means the vehicle has none. Otherwise
             // `any` over those that do - one wheel sounding its alarm is the vehicle sounding it.
             wheelPwmAlarm = d.mapNotNull { it.wheelPwmAlarm }.let { signals ->
@@ -120,8 +145,8 @@ object MotionAggregator {
             wheelPwmAlarmSinceMillis = d.filter { it.wheelPwmAlarm == true }.mapNotNull { it.wheelPwmAlarmSinceMillis }.minOrNull(),
             // No producer emits ESTIMATED (the PWM estimator rewrites the fold AFTER it), but the aggregate is itself a
             // ControllerData: carried with `any` so the one-controller fold stays the identity on every field.
-            dutySource = if (d.any { it.dutySource == DutySource.ESTIMATED }) DutySource.ESTIMATED else DutySource.MEASURED,
-            dutyAtCeiling = d.any { it.dutyAtCeiling },
+            dutySource = if (dutyContributors.any { it.dutySource == DutySource.ESTIMATED }) DutySource.ESTIMATED else DutySource.MEASURED,
+            dutyAtCeiling = dutyContributors.any { it.dutyAtCeiling },
             motorCurrentA = d.sumOf { it.motorCurrentA.toDouble() }.toFloat(),
             batteryCurrentA = d.measuring { it.hasBatteryCurrent }
                 .sumOf { it.batteryCurrentA.toDouble() }.toFloat(),

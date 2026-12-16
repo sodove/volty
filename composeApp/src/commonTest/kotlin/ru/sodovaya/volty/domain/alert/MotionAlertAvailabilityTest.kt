@@ -469,4 +469,27 @@ class MotionAlertAvailabilityTest {
         val placeholder = measured.copy(isConnected = false, dutySource = ru.sodovaya.volty.domain.model.DutySource.ESTIMATED)
         assertEquals(emptySet(), estimatedKinds(placeholder))
     }
+
+    @Test fun hardware_and_estimated_duty_are_distinct_capabilities() {
+        val measured = fullSample()
+        val estimated = measured.copy(dutySource = ru.sodovaya.volty.domain.model.DutySource.ESTIMATED)
+        val rules = listOf(AlertRule(MotionAlertKind.DUTY, listOf(AlertLevel(80f))))
+        val sources = setOf(ControllerType.VESC, ControllerType.BEGODE, ControllerType.KINGSONG,
+            ControllerType.INMOTION, ControllerType.VETERAN, ControllerType.NOSFET, ControllerType.SV_WHEEL)
+        for (type in ControllerType.entries) {
+            val v = vehicle(type)
+            assertEquals(type in sources, !armedRules(v, measured, rules).isEmpty, type.name)
+            assertEquals(type == ControllerType.BEGODE, !armedRules(v, estimated, rules).isEmpty, type.name)
+            assertTrue(armedRules(v, measured.copy(hasDuty = false), rules).isEmpty, type.name)
+        }
+        val mixed = vehicle(ControllerType.BEGODE, ControllerType.VESC)
+        assertTrue(armedRules(mixed, estimated, rules).isEmpty)
+        assertFalse(armedRules(mixed, measured, rules).isEmpty)
+    }
+
+    @Test fun a_protocol_without_a_temperature_channel_cannot_arm_it_even_on_incoherent_input() {
+        assertFalse(availabilityFor(vehicle(ControllerType.TEVERUN), fullSample()).getValue(MotionAlertKind.ESC_TEMP).isArmable)
+        assertFalse(availabilityFor(vehicle(ControllerType.VETERAN), fullSample()).getValue(MotionAlertKind.MOTOR_TEMP).isArmable)
+    }
+
 }

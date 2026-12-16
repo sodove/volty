@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle.info
 
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import com.arkivanov.essenty.lifecycle.doOnStart
@@ -131,6 +132,7 @@ class DefaultVehicleInfoComponent(
      * reset really does remove it).
      */
     private suspend fun refreshPwm() {
+        if (saved.value?.supportsPwmEstimation == false) return
         try {
             val read = bms.pwmMemory(vehicleId)
             val merged = read.copy(evidence = PwmEvidence.monotone(pwm.value.evidence, read.evidence))

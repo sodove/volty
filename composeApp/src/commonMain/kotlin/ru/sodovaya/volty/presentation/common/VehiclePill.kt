@@ -26,7 +26,7 @@ fun VehiclePill(
     name: String,
     statusText: String,
     statusColor: Color = voltyStatusColors().connected,
-    iconEmoji: String = "⚡",
+    iconKey: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -46,7 +46,7 @@ fun VehiclePill(
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
-            Text(iconEmoji, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            VehicleMark(iconKey, Modifier.size(28.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)

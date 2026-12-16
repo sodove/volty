@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.vehicle.pwm
 
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import com.arkivanov.essenty.lifecycle.doOnStart
@@ -130,6 +131,7 @@ class DefaultPwmCalibrationComponent(
             val v = try { vehicles.get(vehicleId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             _state.update { it.copy(vehicleName = v?.name) }
             if (v == null) block(PwmWizardBlock.LOAD_FAILED)
+            else if (!v.supportsPwmEstimation) block(PwmWizardBlock.NOT_PROVEN)
             else { loadedThreshold = v.pwmAlarmThresholdPercent; openIfReady() }
         }
         // The rider rule, enforced HERE and not only at the editor's tap: a restored back stack can open this screen
@@ -153,7 +155,7 @@ class DefaultPwmCalibrationComponent(
         }
         scope.launch {
             combine(bms.activeVehicle, bms.connectionState, bms.activeMotion, bms.activeVehicleData) { active, st, motion, data ->
-                val connected = active?.id == vehicleId && st is ConnectionState.Connected
+                val connected = active?.id == vehicleId && active.supportsPwmEstimation && st is ConnectionState.Connected
                 connected to if (connected) wizardSampleOf(motion, data) else null
             }.distinctUntilChanged().collect { (connected, sample) ->
                 _state.update { ui ->

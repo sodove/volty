@@ -92,7 +92,7 @@ class BegodeWheelPwmAlarmTest {
 
     @Test
     fun `the aggregate carries the alarm when any controller raises it`() {
-        fun ctrl(i: Int) = Controller(i, "c$i", ControllerType.VESC, "A$i")
+        fun ctrl(i: Int) = Controller(i, "c$i", ControllerType.BEGODE, "A$i")
         fun agg(vararg alarms: Boolean?) = MotionAggregator.aggregate(
             alarms.mapIndexed { i, a -> ControllerState(ctrl(i), ControllerData(wheelPwmAlarm = a), isOnline = true) }
         ).wheelPwmAlarm

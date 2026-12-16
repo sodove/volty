@@ -1,0 +1,15 @@
+<resources>
+    <string name="vehicle_geometry_diameter">Диаметр колеса %1$d мм</string>
+    <string name="garage_last_data">Последняя поездка · %1$s</string>
+    <string name="garage_try_demo">Попробовать деморежим</string>
+    <string name="nearby_welcome">Вместе в пути</string>
+    <string name="nearby_login_tab">Вход</string>
+    <string name="mark_generic">Молния</string>
+    <string name="mark_skateboard">Скейтборд</string>
+    <string name="mark_moto">Мотоцикл</string>
+    <string name="mark_boat">Лодка</string>
+    <string name="mark_rv">Автодом</string>
+    <string name="mark_solar">Солнце</string>
+    <string name="mark_ev">Автомобиль</string>
+    <string name="history_all_rides">Все поездки</string>
+</resources>

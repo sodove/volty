@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.presentation.vehicle.info
 
+import ru.sodovaya.volty.domain.model.capabilities
+import ru.sodovaya.volty.domain.model.supportsPwmEstimation
 import ru.sodovaya.volty.domain.plausibility.PlausibilityRule
 import ru.sodovaya.volty.domain.alert.AlertAvailability
 import ru.sodovaya.volty.domain.alert.AlertUnavailableReason
@@ -254,8 +256,8 @@ fun vehicleInfoOf(
             addAll(ctx.connectionSections())
             addAll(ctx.batterySections())
             addAll(ctx.controllerSections())
-            // PWM is a motor-controller question: a battery-only vehicle has no duty to estimate.
-            if (vehicle.controllers.isNotEmpty()) add(ctx.pwmSection())
+            // A measured duty is already shown with its controller. Only the wheel model needs this separate section.
+            if (vehicle.supportsPwmEstimation) add(ctx.pwmSection())
             add(ctx.energySection())
             add(ctx.rangeSection())
             add(ctx.alertsSection())
@@ -445,8 +447,8 @@ private class Ctx(
                 !controller.controllerType.reportsDuty -> InfoRow(InfoLabel.DUTY, reason = InfoAbsence.PROTOCOL_LACKS)
                 // A wheel PROVEN not to report PWM (the T4) still publishes hasDuty = true with a constant: that is a
                 // placeholder, not a reading. The estimate lives in the PWM section and on the vehicle-level dials.
-                pwm.evidence == PwmEvidence.NEVER_REPORTED -> InfoRow(InfoLabel.DUTY, reason = InfoAbsence.NOT_REPORTED)
-                !c.hasDuty -> InfoRow(InfoLabel.DUTY, reason = InfoAbsence.NOT_REPORTED)
+                vehicle.supportsPwmEstimation && pwm.evidence == PwmEvidence.NEVER_REPORTED -> InfoRow(InfoLabel.DUTY, reason = InfoAbsence.NOT_REPORTED)
+                !c.hasDuty || !c.dutyPercent.isFinite() || c.dutySource != DutySource.MEASURED -> InfoRow(InfoLabel.DUTY, reason = InfoAbsence.NOT_REPORTED)
                 else -> InfoRow(InfoLabel.DUTY, value = "${formatFixed(c.dutyPercent, 1)}", unit = InfoUnit.PERCENT)
             }
             rows += InfoRow(InfoLabel.PHASE_CURRENT, value = "${formatFixed(c.motorCurrentA, 1)}", unit = InfoUnit.AMP)
@@ -457,9 +459,9 @@ private class Ctx(
             rows += if (c.hasPower) InfoRow(InfoLabel.POWER, value = "${c.powerW.roundToInt()}", unit = InfoUnit.WATT)
             else InfoRow(InfoLabel.POWER, reason = InfoAbsence.NOT_REPORTED)
             rows += InfoRow(InfoLabel.ERPM, value = c.eRpm.roundToInt().toString())
-            rows += if (c.hasMotorTemp) InfoRow(InfoLabel.MOTOR_TEMP, value = "${formatFixed(c.motorTempC, 1)}", unit = InfoUnit.CELSIUS)
+            rows += if (controller.controllerType.capabilities.motorTemperature && c.hasMotorTemp) InfoRow(InfoLabel.MOTOR_TEMP, value = "${formatFixed(c.motorTempC, 1)}", unit = InfoUnit.CELSIUS)
             else InfoRow(InfoLabel.MOTOR_TEMP, reason = InfoAbsence.NO_SENSOR)
-            rows += if (c.hasEscTemp) InfoRow(InfoLabel.ESC_TEMP, value = "${formatFixed(c.escTempC, 1)}", unit = InfoUnit.CELSIUS)
+            rows += if (controller.controllerType.capabilities.escTemperature && c.hasEscTemp) InfoRow(InfoLabel.ESC_TEMP, value = "${formatFixed(c.escTempC, 1)}", unit = InfoUnit.CELSIUS)
             else InfoRow(InfoLabel.ESC_TEMP, reason = InfoAbsence.NO_SENSOR)
             if (c.hasEnergyCounters) {
                 rows += InfoRow(InfoLabel.CONSUMED_AH, value = "${formatFixed(c.consumedAh, 2)}", unit = InfoUnit.AMP_HOUR)

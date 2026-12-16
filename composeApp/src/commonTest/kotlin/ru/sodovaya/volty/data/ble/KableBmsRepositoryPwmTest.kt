@@ -84,7 +84,9 @@ class KableBmsRepositoryPwmTest {
     }
 
     private fun repoTest(store: FakeStore, body: suspend TestScope.(KableBmsRepository) -> Unit) =
-        bleRepositoryTest(vehicleRepository = NoVehicles(), pwmStore = store, body = body)
+        bleRepositoryTest(vehicleRepository = object : VehicleRepository by NoVehicles() {
+            override suspend fun get(id: String): Vehicle? = if (id == "v-pwm" || id == "other") wheel(id) else null
+        }, pwmStore = store, body = body)
 
     private fun wheel(id: String = "v-pwm"): Vehicle = Vehicle(
         id = id, name = "T4", iconKey = "unicycle",
@@ -433,4 +435,18 @@ class KableBmsRepositoryPwmTest {
             assertEquals(measured.k * 90f / 80f, store.rows["v-pwm"]!!.calibration!!.k, 1e-3f)
         }
     }
+
+    @Test fun anOldCalibrationRowCannotAuthorizeAnotherController() {
+        val store = FakeStore(mapOf("v-pwm" to proven))
+        val vehicles = object : VehicleRepository by NoVehicles() {
+            override suspend fun get(id: String): Vehicle = wheel(id).copy(
+                controllers = listOf(wheel(id).controllers.single().copy(controllerType = ControllerType.VESC))
+            )
+        }
+        bleRepositoryTest(vehicleRepository = vehicles, pwmStore = store) { repo ->
+            assertTrue(repo.applyPwmCalibration("v-pwm", wizard).isFailure)
+            assertTrue(store.saves.isEmpty())
+        }
+    }
+
 }

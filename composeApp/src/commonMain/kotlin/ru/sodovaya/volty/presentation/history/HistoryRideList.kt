@@ -2,9 +2,12 @@ package ru.sodovaya.volty.presentation.history
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.collect
@@ -33,6 +36,13 @@ internal fun historyCardRetryVisible(rideId: String, previews: HistoryPreviewsSt
 internal fun historyCardStatsRetryOnly(rideId: String, previews: HistoryPreviewsState, cardStats: HistoryCardStatsState): Boolean =
     historyCardRetryVisible(rideId, previews, cardStats) && rideId !in previews.errors
 
+/** A single position (including repeated stationary fixes) has no route to draw.
+ * Never bridge separate GPS segments just to manufacture a line. */
+internal fun hasPreviewRoute(segments: List<HistoryMapSegment>): Boolean = segments.any { segment ->
+    val first = segment.fixes.firstOrNull() ?: return@any false
+    segment.fixes.any { it.lat != first.lat || it.lon != first.lon }
+}
+
 /** Paged recorded catalog. Preview ownership stays with the caller; drawing a
  * row never starts a route/series query or allocates a native map.
  */
@@ -44,19 +54,20 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
     listState: LazyListState = rememberLazyListState(), previewImages: HistoryPreviewImagesState = HistoryPreviewImagesState(),
     previewRevision: Long = 0, onVisibleImagesChanged: (List<HistoryPreviewImageKey>) -> Unit = {},
     onDelete: ((HistoryRide) -> Unit)? = null, cardStats: HistoryCardStatsState = HistoryCardStatsState(),
-    selection: Set<HistoryFavoriteSource>? = null, onToggleSelection: (HistoryRide) -> Unit = {}) {
+    selection: Set<HistoryFavoriteSource>? = null, onToggleSelection: (HistoryRide) -> Unit = {},
+    onStartSelection: (() -> Unit)? = null) {
     val zone = TimeZone.currentSystemDefault()
     val latestVisible by rememberUpdatedState(onVisibleChanged)
     val latestImages by rememberUpdatedState(onVisibleImagesChanged)
     val density = LocalDensity.current.density
-    val imageHeight = (88*density).roundToInt().coerceIn(1,512)
-    val imageWidth = (imageHeight*86.0/88).roundToInt().coerceIn(1,512)
+    val imageHeight = (HISTORY_PREVIEW_HEIGHT_DP * density).roundToInt().coerceIn(1,512)
+    val imageWidth = (imageHeight.toDouble() * HISTORY_PREVIEW_WIDTH_DP / HISTORY_PREVIEW_HEIGHT_DP).roundToInt().coerceIn(1,512)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val primary = MaterialTheme.colorScheme.primary.toArgb(); val tertiary = MaterialTheme.colorScheme.tertiary.toArgb()
     val mapPalette = ru.sodovaya.volty.presentation.map.LocalVoltyMapPalette.current
     val renderKeys = remember(previews.previews,selectedRideId,previewRevision,imageWidth,imageHeight,dark,primary,tertiary,mapPalette) {
         previews.previews.mapNotNull { (id,data) ->
-            if (data.segments.all { it.fixes.isEmpty() }) null else id to HistoryPreviewImageKey(id,previewRevision,imageWidth,imageHeight,
+            if (!hasPreviewRoute(data.segments)) null else id to HistoryPreviewImageKey(id,previewRevision,imageWidth,imageHeight,
                 dark,if (id == selectedRideId) primary else tertiary,data.segments,mapPalette = mapPalette)
         }.toMap()
     }
@@ -73,24 +84,41 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
     }
     DisposableEffect(Unit) { onDispose { latestVisible(emptyList()); latestImages(emptyList()) } }
     Column(modifier) {
-    LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (selection == null) item("refresh") { TextButton(onClick = onRefresh, enabled = !state.refreshing && !state.loadingOlder) {
-            Text(stringResource(Res.string.history_refresh))
-        } }
+    LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (selection == null) item("refresh") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                if (onStartSelection != null && state.rides.any(::canRequestRideDeletion)) {
+                    TextButton(onClick = onStartSelection, modifier = Modifier.weight(1f, fill = false)) {
+                        Text(stringResource(Res.string.history_rides_select))
+                    }
+                } else Spacer(Modifier.weight(1f))
+                IconButton(onClick = onRefresh, enabled = !state.refreshing && !state.loadingOlder) {
+                    Icon(Icons.Default.Refresh, stringResource(Res.string.history_refresh))
+                }
+            }
+        }
         if (state.refreshing) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.loaded && state.rides.isEmpty() && state.error == null) item("empty") {
             Text(stringResource(Res.string.history_empty), Modifier.padding(16.dp))
         }
-        items(state.rides, key = { "ride:${it.id}" }) { ride ->
+        itemsIndexed(state.rides, key = { _, ride -> "ride:${ride.id}" }) { index, ride ->
             val selectable = canRequestRideDeletion(ride)
             val checked = selection?.contains(ride.favoriteSource())?.takeIf { selectable }
-            val date = remember(ride.started.epochMillis, zone) { runCatching {
-                val value = Instant.fromEpochMilliseconds(ride.started.epochMillis).toLocalDateTime(zone)
-                "${value.date} · ${value.hour.toString().padStart(2, '0')}:${value.minute.toString().padStart(2, '0')}"
-            }.getOrNull() }
+            val start = remember(ride.started.epochMillis, zone) { ride.localStart(zone) }
+            val previous = state.rides.getOrNull(index - 1)
+            val groupStart = previous == null || previous.vehicleId != ride.vehicleId ||
+                previous.localStart(zone)?.date != start?.date
+            val date = start?.date?.toString() ?: stringResource(Res.string.history_date_unknown)
+            val time = start?.let { "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" }
+            val vehicle = vehicleNames[ride.vehicleId] ?: stringResource(Res.string.history_ride_title)
             val duration = historyRideDurationMillis(ride)?.let {
                 val seconds = it / 1000
-                "${seconds / 3600}:${(seconds / 60 % 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"
+                val remaining = stringResource(Res.string.settings_seconds, (seconds % 60).toInt())
+                when {
+                    seconds < 60 -> remaining
+                    seconds < 3600 -> stringResource(Res.string.history_duration_minutes, (seconds / 60).toInt()) + " " + remaining
+                    else -> stringResource(Res.string.history_duration_hours, (seconds / 3600).toInt(), (seconds / 60 % 60).toInt()) + " " + remaining
+                }
             }
             val status = stringResource(when (ride.status) {
                 HistoryRideStatus.RECORDING -> Res.string.history_recording
@@ -98,8 +126,10 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
                 HistoryRideStatus.INTERRUPTED -> Res.string.history_interrupted
                 HistoryRideStatus.COMPLETED -> Res.string.history_completed
             })
-            HistoryRideCard(HistoryRideCardText(vehicleNames[ride.vehicleId] ?: stringResource(Res.string.history_ride_title),
-                date ?: stringResource(Res.string.history_date_unknown), listOfNotNull(duration, status).joinToString(" · "),
+            if (groupStart) Text("$date  ·  $vehicle", Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HistoryRideCard(HistoryRideCardText(listOfNotNull(time ?: date, duration).joinToString("  ·  "),
+                status, null,
                 cardStats.stats[ride.id]?.maxDuty?.let { stringResource(Res.string.history_card_max_duty, historyCardMark(it) + it.text()) }),
                 previews.previews[ride.id]?.segments.orEmpty(), checked ?: (selection == null && ride.id == selectedRideId),
                 { if (selection == null) onOpen(ride.id) else if (selectable) onToggleSelection(ride) },
@@ -127,6 +157,10 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
     if (previewImages.images.isNotEmpty()) HistoryPreviewAttribution()
     }
 }
+
+private fun HistoryRide.localStart(zone: TimeZone) = runCatching {
+    Instant.fromEpochMilliseconds(started.epochMillis).toLocalDateTime(zone)
+}.getOrNull()
 
 internal fun canRequestRideDeletion(ride: HistoryRide): Boolean =
     ride.status == HistoryRideStatus.LEGACY || (ride.status != HistoryRideStatus.RECORDING && ride.ended != null)

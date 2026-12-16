@@ -1,5 +1,8 @@
 package ru.sodovaya.volty.presentation.nearby
 
+import ru.sodovaya.volty.presentation.common.SectionTabs
+import ru.sodovaya.volty.presentation.common.VehicleMark
+import ru.sodovaya.volty.presentation.common.RideLandscape
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -9,6 +12,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -82,12 +89,13 @@ fun VoiceSpacesNearbyScreen(component: DefaultVoiceSpacesNearbyComponent,modifie
                 if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         } else {
-            TabRow(selectedTabIndex=if(state.section==NearbyShellSection.FRIENDS) 1 else 0) {
-                Tab(selected=state.section==NearbyShellSection.SERVERS,onClick=component::openServers,
-                    text={Text(stringResource(Res.string.nearby_shell_servers))})
-                Tab(selected=state.section==NearbyShellSection.FRIENDS,onClick=component::openFriends,
-                    text={Text(stringResource(Res.string.nearby_friends_tab))})
-            }
+            SectionTabs(
+                left = stringResource(Res.string.nearby_shell_servers),
+                right = stringResource(Res.string.nearby_friends_tab),
+                rightSelected = state.section == NearbyShellSection.FRIENDS,
+                onLeft = component::openServers, onRight = component::openFriends,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
             Crossfade(state.section, modifier=Modifier.weight(1f), animationSpec=tween(220), label="nearbyPage") { section ->
                 if(section == NearbyShellSection.FRIENDS) {
                     NearbyFriendsView(state,component,Modifier.fillMaxSize())
@@ -157,6 +165,27 @@ private fun NearbyProfileForm(state: VoiceSpacesNearbyState,component: DefaultVo
 }
 
 @Composable
+private fun NearbyWelcome() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(24.dp))) {
+            RideLandscape(Modifier.matchParentSize(), together = true)
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                VehicleMark("ebike", Modifier.size(104.dp))
+                VehicleMark("unicycle", Modifier.size(88.dp).padding(bottom = 6.dp))
+            }
+            Surface(Modifier.align(Alignment.TopCenter).padding(top = 10.dp), shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Default.GraphicEq, null, Modifier.padding(horizontal = 18.dp, vertical = 5.dp).size(24.dp))
+            }
+        }
+        Text(stringResource(Res.string.nearby_welcome), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(Res.string.nearby_shell_description), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun NearbyAuthForm(state: VoiceSpacesNearbyState,component: DefaultVoiceSpacesNearbyComponent,modifier: Modifier) {
     val enabled=!state.busy && state.session!=SocialSession.Authenticating
     // Keep the IME's selection/composition synchronously. The component's combined
@@ -166,31 +195,37 @@ private fun NearbyAuthForm(state: VoiceSpacesNearbyState,component: DefaultVoice
     var email by remember(component) {mutableStateOf(TextFieldValue(state.auth.email,TextRange(state.auth.email.length)))}
     var password by remember(component) {mutableStateOf(TextFieldValue(state.auth.password,TextRange(state.auth.password.length)))}
     var displayName by remember(component) {mutableStateOf(TextFieldValue(state.auth.displayName,TextRange(state.auth.displayName.length)))}
-    LazyColumn(modifier.fillMaxWidth().imePadding().navigationBarsPadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        item {Text(stringResource(Res.string.nearby_shell_description))}
-        item {TabRow(selectedTabIndex=state.auth.mode.ordinal) {
-            Tab(selected=state.auth.mode==NearbyAuthMode.LOGIN,onClick={component.setAuthMode(NearbyAuthMode.LOGIN)},enabled=enabled,
-                text={Text(stringResource(Res.string.nearby_login))})
-            Tab(selected=state.auth.mode==NearbyAuthMode.REGISTER,onClick={component.setAuthMode(NearbyAuthMode.REGISTER)},enabled=enabled,
-                text={Text(stringResource(Res.string.nearby_register))})
-        }}
-        item {Text(stringResource(Res.string.nearby_auth_email_hint),style=MaterialTheme.typography.bodySmall,
-            color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    LazyColumn(modifier.fillMaxWidth().imePadding().navigationBarsPadding(), contentPadding = PaddingValues(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Box(Modifier.widthIn(max = 520.dp)) { NearbyWelcome() } }
+        item {
+            SectionTabs(
+                left = stringResource(Res.string.nearby_login_tab),
+                right = stringResource(Res.string.nearby_register),
+                rightSelected = state.auth.mode == NearbyAuthMode.REGISTER,
+                onLeft = { component.setAuthMode(NearbyAuthMode.LOGIN) },
+                onRight = { component.setAuthMode(NearbyAuthMode.REGISTER) },
+                modifier = Modifier.widthIn(max = 520.dp), enabled = enabled
+            )
+        }
         item(key="email") {OutlinedTextField(email,{value -> if(enabled && value.text.length<=254) {
             val changed=value.text!=email.text; email=value; if(changed) component.setEmail(value.text)
-        }},Modifier.widthIn(max=520.dp).fillMaxWidth(),
+        }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
             label={Text(stringResource(Res.string.nearby_auth_email))},placeholder={Text("name@example.com")},
+            supportingText=if (state.auth.mode == NearbyAuthMode.LOGIN) {
+                { Text(stringResource(Res.string.nearby_auth_email_hint)) }
+            } else null,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),singleLine=true,enabled=enabled)}
         item(key="password") {OutlinedTextField(password,{value -> if(enabled && value.text.length<=128) {
             val changed=value.text!=password.text; password=value; if(changed) component.setPassword(value.text)
-        }},Modifier.widthIn(max=520.dp).fillMaxWidth(),
+        }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
             label={Text(stringResource(Res.string.nearby_password))},visualTransformation=PasswordVisualTransformation(),
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=enabled)}
         if(state.auth.mode==NearbyAuthMode.REGISTER) {
             item {Text(stringResource(Res.string.nearby_password_hint))}
             item(key="displayName") {OutlinedTextField(displayName,{value -> if(enabled && value.text.length<=80) {
                 val changed=value.text!=displayName.text; displayName=value; if(changed) component.setDisplayName(value.text)
-            }},Modifier.widthIn(max=520.dp).fillMaxWidth(),
+            }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
                 label={Text(stringResource(Res.string.nearby_name))},singleLine=true,enabled=enabled)}
         }
         state.error?.let {error ->item {Text(stringResource(when {
@@ -198,7 +233,7 @@ private fun NearbyAuthForm(state: VoiceSpacesNearbyState,component: DefaultVoice
             error==NearbyShellError.CONFLICT && state.auth.mode==NearbyAuthMode.REGISTER -> Res.string.nearby_auth_email_taken
             else -> error.shellMessage()
         }),color=MaterialTheme.colorScheme.error)}}
-        item {Button(onClick=component::submitAuth,enabled=enabled,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth()) {
+        item {Button(onClick=component::submitAuth,enabled=enabled,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)) {
             Text(stringResource(if(state.auth.mode==NearbyAuthMode.LOGIN) Res.string.nearby_login else Res.string.nearby_register))
         }}
         item {TextButton(onClick=component::requestRecovery,enabled=enabled) {
