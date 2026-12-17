@@ -140,7 +140,7 @@ private fun DrawScope.drawVehicle(key: String?, ink: Color, accent: Color) {
     }
 }
 
-/** A quiet left edge leaves room for a title in the garage. Nearby uses the full landscape. */
+/** The original shared scenery remains on Nearby. Garage covers have their own illustrations. */
 @Composable
 internal fun RideLandscape(modifier: Modifier, together: Boolean = false) {
     val colors = MaterialTheme.colorScheme

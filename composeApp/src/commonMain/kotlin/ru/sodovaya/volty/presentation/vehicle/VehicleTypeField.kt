@@ -168,7 +168,7 @@ internal fun VehicleTypeField(
     }
 }
 
-private fun vehicleTypeLabel(type: VehicleType) = when (type) {
+internal fun vehicleTypeLabel(type: VehicleType) = when (type) {
     VehicleType.UNICYCLE -> Res.string.wizard_archetype_wheel
     VehicleType.SCOOTER -> Res.string.wizard_archetype_scooter
     VehicleType.BICYCLE -> Res.string.wizard_archetype_bicycle

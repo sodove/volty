@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp" android:height="144dp"
+    android:viewportWidth="340" android:viewportHeight="144">
+    <path android:fillColor="#21FFF0BB" android:pathData="M211 45a26 26 0 1 1 52 0a26 26 0 1 1 -52 0Z" />
+    <path android:fillColor="#FFF0BB" android:pathData="M218 45a19 19 0 1 1 38 0a19 19 0 1 1 -38 0Z" />
+    <path android:fillColor="#B4F5DFC6" android:pathData="M186 39Q189 35 199 35Q207 24 217 34Q227 33 229 39ZM270 27Q282 23 288 23Q299 10 313 20Q326 17 330 27Z" />
+    <path android:fillColor="#AF7866" android:pathData="M0 94L142 62L171 68L197 54L234 76L263 46L271 48L298 34L322 49L340 35V144H0Z" />
+    <path android:fillColor="#774C47" android:pathData="M0 111Q124 86 177 76T288 87Q312 80 340 68V144H0Z" />
+    <path android:fillColor="#D78243" android:pathData="M0 109Q172 71 221 98T340 79V144H0Z" />
+    <path android:fillColor="#502F39" android:pathData="M150 76H340V135H329V107C329 76 301 76 301 107V135H294V107C294 76 266 76 266 107V135H259V107C259 76 231 76 231 107V135H224V107C224 76 196 76 196 107V135H150Z" />
+    <path android:strokeColor="#EFA551" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M181 76H340" />
+    <path android:fillColor="#7B3531" android:pathData="M221 75V65H248V75ZM250 75V65H277V75ZM279 75V65H300L311 75Z" />
+    <path android:strokeColor="#FFE2A4" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M226 69h3m5 0h3m5 0h3M255 69h3m5 0h3m5 0h3M284 69h3m5 0h3m5 0h2" />
+    <path android:fillColor="#8F432C" android:pathData="M0 144V120Q197 94 259 123T340 101V144Z" />
+    <path android:fillColor="#3C2A31" android:pathData="M0 144V131Q174 97 257 132Q310 109 340 92V144Z" />
+    <path android:fillColor="#3C2A31" android:pathData="M213 80l-8 19h4l-8 15h5L198 129H212v3h2v-3H228L220 114h5l-8 -15h4Z M231 99l-5 12h3l-5 10h3L221 129H230v3h2v-3H241L235 120h3l-5 -10h3Z M316 93l-5 11h2l-5 9h3L307 120H315v3h2v-3H325L320 112h3l-5 -9h2Z M332 68l-8 20h4l-9 16h6L316 120H331v3h2v-3H348L339 104h6l-9 -16h4Z" />
+</vector>

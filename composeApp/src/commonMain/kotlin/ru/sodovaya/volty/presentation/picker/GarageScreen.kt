@@ -21,11 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.time.Clock
@@ -36,7 +39,6 @@ import ru.sodovaya.volty.domain.history.HistoryUnit
 import ru.sodovaya.volty.domain.model.DemoProfile
 import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.domain.model.primaryAddress
-import ru.sodovaya.volty.presentation.common.RideLandscape
 import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.history.historyTotalPrefix
 import ru.sodovaya.volty.presentation.history.historyUnitText
@@ -57,6 +59,7 @@ private const val GLANCE_REVEAL_MILLIS = 220
 internal fun GarageScreen(component: PickerComponent, state: PickerComponent.State) {
     val inRange = state.myInRange.map { it.id }.toSet()
     val layout = garageLayout(state.saved, inRange)
+    val visit = remember(component) { GarageVisits.open() }
     val now = remember { Clock.System.now().toEpochMilliseconds() }
     // Keep one reveal clock above the lazy items so newly composed cards join it in progress.
     val glanceAlpha = animateFloatAsState(
@@ -82,7 +85,8 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
         val hero = layout.hero
         if (hero == null && state.savedLoaded) item { EmptyGarage(component::onAddNewBattery) }
         if (hero != null) item(key = "hero-" + hero.id) {
-            HeroCard(hero, state.glances[hero.id], hero.id in inRange, state.glancesLoaded, now,
+            val scene = remember(visit, hero.id, hero.vehicleType) { garageScene(hero.id, hero.vehicleType, visit) }
+            HeroCard(hero, scene, state.glances[hero.id], hero.id in inRange, state.glancesLoaded, now,
                 modifier = Modifier.animateItem(fadeInSpec = tween(GLANCE_REVEAL_MILLIS), placementSpec = null),
                 glanceModifier = glanceModifier,
                 connecting = state.connecting == hero.primaryAddress,
@@ -153,19 +157,20 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun HeroCard(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, loaded: Boolean, now: Long,
+private fun HeroCard(vehicle: Vehicle, scene: GarageScene, glance: VehicleGlance?, near: Boolean, loaded: Boolean, now: Long,
     modifier: Modifier, glanceModifier: Modifier, connecting: Boolean, onConnect: () -> Unit, onDetails: () -> Unit) {
     val heading = garageHeading(vehicle.name)
     val summary = glance?.garageSummary()
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onDetails)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 144.dp), contentAlignment = Alignment.CenterStart) {
-            RideLandscape(Modifier.matchParentSize())
-            VehicleMark(vehicle.vehicleType.iconKey, Modifier.align(Alignment.CenterEnd).fillMaxWidth(.38f)
-                .height(124.dp).padding(end = 14.dp))
-            Column(Modifier.fillMaxWidth(.62f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp)) {
-                Text(heading.title, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+            GarageLandscape(scene, Modifier.matchParentSize())
+            Column(Modifier.fillMaxWidth(.64f).padding(start = 18.dp, top = 18.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    GarageBadge(vehicle, 34.dp)
+                    Text(heading.title, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
                 heading.fullName?.let {
                     Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -251,11 +256,19 @@ private fun GarageReading(metric: GarageMetric, modifier: Modifier) {
 }
 
 @Composable
+private fun GarageBadge(vehicle: Vehicle, size: Dp) {
+    val type = stringResource(vehicleTypeLabel(vehicle.vehicleType))
+    Box(Modifier.semantics { contentDescription = type }) {
+        GarageTypeBadge(vehicle.vehicleType, size)
+    }
+}
+
+@Composable
 private fun GarageRow(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, now: Long,
     glanceModifier: Modifier, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        VehicleBadge(vehicle.vehicleType.iconKey, size = 38.dp)
+        GarageBadge(vehicle, 38.dp)
         Column(Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             AnimatedVisibility(

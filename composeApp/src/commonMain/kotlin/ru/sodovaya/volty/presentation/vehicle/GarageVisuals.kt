@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import org.jetbrains.compose.resources.stringResource
-import ru.sodovaya.volty.presentation.common.VehicleMark
 import ru.sodovaya.volty.presentation.history.HistoryTotal
 import ru.sodovaya.volty.presentation.history.historyTotalPrefix
 import ru.sodovaya.volty.presentation.history.text
@@ -63,14 +62,6 @@ internal fun SocRing(percent: Double?, size: Dp = 92.dp, stroke: Dp = 9.dp, capt
                 fontSize = if (size >= 80.dp) 22.sp else 15.sp, fontWeight = FontWeight.Bold)
             caption?.let { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-    }
-}
-
-@Composable
-internal fun VehicleBadge(iconKey: String?, size: Dp = 46.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center) {
-        VehicleMark(iconKey, Modifier.size(size * .79f), ink = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

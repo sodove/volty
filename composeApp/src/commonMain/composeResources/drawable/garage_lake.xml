@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp" android:height="144dp"
+    android:viewportWidth="340" android:viewportHeight="144">
+    <path android:fillColor="#21FFDA91" android:pathData="M222 53a35 35 0 1 1 70 0a35 35 0 1 1 -70 0Z" />
+    <path android:fillColor="#FFDA91" android:pathData="M229 53a28 28 0 1 1 56 0a28 28 0 1 1 -56 0Z" />
+    <path android:strokeColor="#FFD8AE" android:strokeWidth="1.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M214 34q4 -1 6 3q2 -5 7 -5 M284 24q4 -1 6 3q2 -5 7 -5" />
+    <path android:fillColor="#B16957" android:pathData="M0 107L135 88L190 58L227 77L243 70L278 80L296 54L308 59L340 33V144H0Z" />
+    <path android:fillColor="#724553" android:pathData="M0 116Q120 56 220 86Q307 70 340 54V144H0Z" />
+    <path android:fillColor="#624049" android:pathData="M209 76l-2 5h1l-2 4h2L205 88H208v3h2v-3H213L211 86h2l-2 -4h1Z M198 64l-4 10h2l-4 8h3L190 88H197v3h2v-3H206L202 82h3l-4 -8h2Z M221 78l-2 5h1l-2 4h2L217 90H220v3h2v-3H225L223 88h2l-2 -4h1Z M307 71l-4 9h2l-4 7h2L300 92H306v3h2v-3H314L310 87h2l-4 -7h2Z M322 60l-5 13h3l-6 10h4L312 92H321v3h2v-3H332L327 83h4l-6 -10h3Z M338 43l-8 19h4l-8 15h5L323 92H337v3h2v-3H353L345 77h5l-8 -15h4Z" />
+    <path android:fillColor="#BB7254" android:pathData="M0 90H340V144H0Z" />
+    <path android:fillColor="#97535C" android:pathData="M0 104Q153 94 220 104T340 97V144H0Z" />
+    <path android:strokeColor="#FFC87D" android:strokeWidth="1.55" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M236 93h36m-26 4h15m4 0h8m-31 4h22m-18 4h12m-5 5h10m-15 4h6" />
+    <path android:strokeColor="#DE986D" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M208 97h18m68 -3h20M217 112h22M287 108h14M252 121h8" />
+    <path android:fillColor="#412D3C" android:pathData="M0 144V109Q164 77 219 113T340 120V144Z" />
+    <path android:fillColor="#412D3C" android:pathData="M180 69l-6 15h3l-7 12h4L168 108H179v3h2v-3H192L185 96h4l-7 -12h3Z M197 59l-8 18h4l-8 14h5L183 106H196v3h2v-3H211L204 91h5l-8 -14h4Z M211 83l-4 10h2l-5 8h3L203 109H210v3h2v-3H219L215 102h3l-5 -8h2Z M326 80l-8 19h4l-8 15h5L311 129H325v3h2v-3H341L333 114h5l-8 -15h4Z M339 63l-11 26h6l-12 21h7L318 132H338v3h2v-3H360L348 110h7l-12 -21h6Z" />
+</vector>
