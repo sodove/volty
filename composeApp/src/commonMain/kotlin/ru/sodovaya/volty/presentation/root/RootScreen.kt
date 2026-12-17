@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.root
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -438,6 +439,7 @@ fun RootScreen(component: RootComponent, onOpenLocationSettings: () -> Unit = {}
                         is RootComponent.Child.Picker -> PickerScreen(instance.component)
                         is RootComponent.Child.Ride -> RideDashboardScreen(
                             instance.component,
+                            recordingRoute = component.recordingRoute.collectAsState(HistoryRecordingRouteStatus.IDLE).value,
                             // The native map is hosted above at Root level so its
                             // Compose/GL surface survives tab changes. Light only
                             // needs a non-null marker to leave the HUD transparent,
@@ -478,7 +480,10 @@ fun RootScreen(component: RootComponent, onOpenLocationSettings: () -> Unit = {}
                                 onOpenLocationSettings = onOpenLocationSettings,
                             ),
                         )
-                        is RootComponent.Child.Dashboard -> DashboardScreen(component = instance.component)
+                        is RootComponent.Child.Dashboard -> DashboardScreen(
+                            component = instance.component,
+                            recordingRoute = component.recordingRoute.collectAsState(HistoryRecordingRouteStatus.IDLE).value,
+                        )
                         is RootComponent.Child.PackDetail -> PackDetailScreen(instance.component)
                         is RootComponent.Child.SetupWizard -> SetupWizardScreen(instance.component)
                         is RootComponent.Child.VehicleEdit -> VehicleEditScreen(instance.component)

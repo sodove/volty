@@ -1,5 +1,8 @@
 package ru.sodovaya.volty.presentation.root
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRepository
+import ru.sodovaya.volty.domain.history.routeFor
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.DelicateDecomposeApi
 import com.arkivanov.decompose.router.stack.ChildStack
@@ -68,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
@@ -100,6 +104,7 @@ interface RootComponent {
     /** Root borrows the process conversation; navigation never owns voice or sharing. */
     val nearby: NearbyRootPresentation
     /** Listening volume (master and per participant) for the conversation panel. */
+    val recordingRoute: Flow<HistoryRecordingRouteStatus>
     val voiceListen: StateFlow<ru.sodovaya.volty.domain.audio.VoiceListenSettings>
     fun setParticipantGain(actorId: String, db: Float)
 
@@ -523,6 +528,10 @@ class DefaultRootComponent(
             SharingStarted.Eagerly,
             bmsRepository.activeVehicle.value?.id,
         )
+
+    override val recordingRoute = combine(get<HistoryRecordingRepository>().states, navigationVehicleId) { status, vehicleId ->
+        status.routeFor(vehicleId)
+    }.distinctUntilChanged()
 
     override val navigation: LightNavigationComponent = DefaultLightNavigationComponent(
         componentContext = componentContext,
@@ -1078,7 +1087,7 @@ class DefaultRootComponent(
                     databaseShare = ru.sodovaya.volty.diagnostics.DatabaseShareAction(
                         exporter = get(),
                         isRecording = {
-                            get<ru.sodovaya.volty.domain.history.HistoryRecordingRepository>()
+                            get<HistoryRecordingRepository>()
                                 .states.first().let { ru.sodovaya.volty.diagnostics.historyRecordingInProgress(it) }
                         },
                     ),

@@ -5,15 +5,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import ru.sodovaya.volty.diagnostics.HistoryGpsEvent
+import ru.sodovaya.volty.diagnostics.historyGpsLog
 
 /** Native session owns its own asynchronous launch and original cleanup. */
 internal interface HistoryRecordingLocationSession {
@@ -62,7 +64,11 @@ internal class HistoryRecordingGpsDemand(
         }
         val target = checkNotNull(currentRecording()) { "GPS demand needs an owned recording" }
         owned?.let { previous ->
-            if (!sameRecording(previous.recording, target) || !previous.session.state.value.wanted) retire()
+            if (!sameRecording(previous.recording, target)) retire()
+            else if (!previous.session.state.value.wanted) {
+                historyGpsLog.record(HistoryGpsEvent.RETRY)
+                retire()
+            }
         }
         // Retirement can suspend, and service/factory publication can reenter the runtime.
         // Abort this positive rather than redirecting an expired retry to a different ride.

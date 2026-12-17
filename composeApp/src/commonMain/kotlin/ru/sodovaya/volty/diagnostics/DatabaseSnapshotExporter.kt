@@ -70,9 +70,10 @@ fun unopenedSnapshotCompanions(lengthOf: (suffix: String) -> Long?): List<String
  * stopping. The same fields the app's own recording UI reads (`canStop` is `ride != null`).
  */
 fun historyRecordingInProgress(status: ru.sodovaya.volty.domain.history.HistoryRecordingStatus): Boolean =
-    status.ride != null || status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STARTING ||
-        status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.RECORDING ||
-        status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STOPPING
+    status.ride != null || (status.pendingVehicleId == null &&
+        (status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STARTING ||
+            status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.RECORDING ||
+            status.route == ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STOPPING))
 
 /** `volty-db-<yyyy-MM-dd_HH-mm-ss>.db`, `.db.gz` when compressed, `.zip` for the db with any companion file. */
 fun databaseSnapshotFileName(

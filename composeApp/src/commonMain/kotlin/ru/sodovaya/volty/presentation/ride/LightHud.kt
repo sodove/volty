@@ -1,5 +1,7 @@
 package ru.sodovaya.volty.presentation.ride
 
+import ru.sodovaya.volty.presentation.common.RouteGpsIndicator
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +97,7 @@ internal fun LightVehiclePill(
     modifier: Modifier = Modifier,
     statusColor: Color? = null,
     subtitle: String? = null,
+    recordingRoute: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE,
     onClickLabel: String? = null,
 ) {
     val palette = LocalLightHudPalette.current
@@ -125,6 +128,7 @@ internal fun LightVehiclePill(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                RouteGpsIndicator(recordingRoute)
                 if (subtitle != null) Text(
                     subtitle, color = palette.muted,
                     style = TextStyle(fontSize = lightHudSp(9f, layoutMode), lineHeight = lightHudSp(11f, layoutMode)),

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import ru.sodovaya.volty.data.location.LocationDemandCoordinator
+import ru.sodovaya.volty.diagnostics.HistoryGpsEvent
+import ru.sodovaya.volty.diagnostics.historyGpsLog
 import ru.sodovaya.volty.service.MonitoringService
 
 /** Native service promotion only. A submitted intent is never a foreground acknowledgement. */
@@ -60,13 +62,17 @@ internal class AndroidHistoryLocationForegroundController(
 
     suspend fun launch(ticket: HistoryLocationForegroundTicket): Boolean = withContext(Dispatchers.Main) {
         if (authority.find(ticket.id) !== ticket) return@withContext false
-        if (!historyLocationPermission(application)) return@withContext reject(ticket)
+        historyGpsLog.record(HistoryGpsEvent.LAUNCH)
+        locationBlocker(application)?.let { return@withContext reject(ticket, it) }
         val current = binding
         if (current != null && runCatching(current.isLocationForeground).getOrDefault(false)) {
             if (authority.acknowledge(ticket, current.service)) return@withContext true
             return@withContext reject(ticket)
         }
-        val activity = resumedHost() ?: return@withContext reject(ticket)
+        val activity = resumedHost() ?: return@withContext reject(ticket, HistoryGpsEvent.NO_VISIBLE_ACTIVITY)
+        // The BLE service usually already exists. Promote it during this visible turn
+        // instead of waiting for another intent that could arrive after ON_PAUSE.
+        if (current != null) return@withContext start(current.service, ticket.id)
         try {
             val started = ContextCompat.startForegroundService(activity, Intent(activity, MonitoringService::class.java)
                 .setAction(START).putExtra(TICKET, ticket.id))
@@ -86,9 +92,9 @@ internal class AndroidHistoryLocationForegroundController(
         val current = binding?.takeIf { it.service === service } ?: return false
         val ticket = ticketId?.let(authority::find) ?: return false
         try {
-            if (!historyLocationPermission(application)) return reject(ticket)
+            locationBlocker(application)?.let { return reject(ticket, it) }
             if (!current.isLocationForeground()) {
-                if (resumedHost() == null) return reject(ticket)
+                if (resumedHost() == null) return reject(ticket, HistoryGpsEvent.NO_VISIBLE_ACTIVITY)
                 // Reserve before native call: promotion may partly apply and then throw.
                 current.locationMayBeHeld = true
                 current.promote()
@@ -130,7 +136,12 @@ internal class AndroidHistoryLocationForegroundController(
     private fun resumedHost(): ComponentActivity? = host.get()?.takeIf {
         it.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
     }
-    private fun reject(ticket: HistoryLocationForegroundTicket): Boolean { authority.stop(ticket); return false }
+    private fun reject(ticket: HistoryLocationForegroundTicket,
+        reason: HistoryGpsEvent = HistoryGpsEvent.SERVICE_REJECTED): Boolean {
+        historyGpsLog.record(reason)
+        authority.stop(ticket)
+        return false
+    }
     private fun mainOwner() = check(Looper.myLooper() == Looper.getMainLooper()) { "History foreground requires Main" }
     companion object {
         const val START = "ru.sodovaya.volty.history.location.START"
@@ -138,9 +149,15 @@ internal class AndroidHistoryLocationForegroundController(
     }
 }
 
-internal fun historyLocationPermission(context: Context): Boolean = try {
+internal fun historyLocationPermission(context: Context): Boolean = locationBlocker(context) == null
+
+private fun locationBlocker(context: Context): HistoryGpsEvent? = try {
     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-    granted && manager != null && LocationManagerCompat.isLocationEnabled(manager)
-} catch (_: Exception) { false }
+    when {
+        !granted -> HistoryGpsEvent.NO_PERMISSION
+        manager == null || !LocationManagerCompat.isLocationEnabled(manager) -> HistoryGpsEvent.LOCATION_DISABLED
+        else -> null
+    }
+} catch (_: Exception) { HistoryGpsEvent.SERVICE_REJECTED }

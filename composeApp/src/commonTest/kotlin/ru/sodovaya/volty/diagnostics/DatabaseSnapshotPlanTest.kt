@@ -52,6 +52,8 @@ class DatabaseSnapshotPlanTest {
         val idle = ru.sodovaya.volty.domain.history.HistoryRecordingStatus()
         assertEquals(false, historyRecordingInProgress(idle))
         assertEquals(false, historyRecordingInProgress(idle.copy(route = ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.UNAVAILABLE)))
+        assertEquals(false, historyRecordingInProgress(idle.copy(pendingVehicleId = "wheel",
+            route = ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STARTING)))
         for (r in listOf(
             ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.STARTING,
             ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus.RECORDING,

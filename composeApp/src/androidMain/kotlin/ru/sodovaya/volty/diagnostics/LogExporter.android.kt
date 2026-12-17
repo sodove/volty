@@ -82,6 +82,7 @@ actual class LogExporter(private val context: Context) {
             appendLine("device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine(firebaseStatus())
+            appendLine(historyGpsLog.render())
             appendLine("===========================")
         }
     }

@@ -19,7 +19,6 @@ internal class AutomaticRidePrelude(val sources: List<HistorySource>) {
     private var bytes = 0L
     private var firstMovement: HistoryTick? = null
 
-    val needsGps: Boolean get() = !movement.hasController
     val confirmedStart: HistoryTick? get() = synchronized(lock) { firstMovement }
 
     /** True only for the offer that first qualifies this candidate. */

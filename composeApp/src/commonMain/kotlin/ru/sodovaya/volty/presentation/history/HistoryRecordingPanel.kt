@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import ru.sodovaya.volty.domain.history.*
+import ru.sodovaya.volty.presentation.common.historyRecordingRouteStatusLabel
 import volty.composeapp.generated.resources.*
 
 /** Current recorder only; archived detail never borrows this live state. */
@@ -40,13 +41,9 @@ fun HistoryRecordingPanel(state: HistoryRecordingUiState, onStart: (HistoryRecor
                 Text(stringResource(Res.string.history_recording_telemetry_limited),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (observed.ride != null || observed.route == HistoryRecordingRouteStatus.STOPPING) {
-                Text(stringResource(when (observed.route) {
-                    HistoryRecordingRouteStatus.STARTING -> Res.string.history_recording_gps_starting
-                    HistoryRecordingRouteStatus.RECORDING -> Res.string.history_recording_gps_connected
-                    HistoryRecordingRouteStatus.STOPPING -> Res.string.history_recording_gps_stopping
-                    else -> Res.string.history_recording_gps_unavailable
-                }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            historyRecordingRouteStatusLabel(observed.route)?.let { routeLabel ->
+                Text(routeLabel, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.error?.let { error -> Text(stringResource(when (error) {
                 HistoryRecordingActionFailure.UNAVAILABLE -> Res.string.history_recording_unavailable
@@ -60,7 +57,7 @@ fun HistoryRecordingPanel(state: HistoryRecordingUiState, onStart: (HistoryRecor
                 if (observed.canStop) OutlinedButton({ onStop(observed) }, enabled = !state.busy) {
                     Text(stringResource(Res.string.history_recording_stop))
                 }
-                if (observed.ride != null && observed.route == HistoryRecordingRouteStatus.UNAVAILABLE)
+                if (observed.route == HistoryRecordingRouteStatus.UNAVAILABLE)
                     TextButton(onLocation, enabled = !state.busy) { Text(stringResource(Res.string.history_recording_gps_action)) }
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

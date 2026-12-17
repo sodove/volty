@@ -2,21 +2,28 @@ package ru.sodovaya.volty.data.history
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
+import ru.sodovaya.volty.diagnostics.HistoryGpsEvent
+import ru.sodovaya.volty.diagnostics.historyGpsLog
 import ru.sodovaya.volty.domain.history.*
 import ru.sodovaya.volty.domain.location.LocationConsumer
 import ru.sodovaya.volty.domain.location.RideLocationState
 import ru.sodovaya.volty.domain.location.RideLocationStatus
+
+/** Freshness of accepted fixes only. No raw location or coordinate is exposed to the UI. */
+internal data class HistoryGpsReception(val identity: Any, val elapsedMillis: Long, val lost: Boolean = false)
 
 /** App-owned recording observer; activation and native service demand are separate.
  * Both actual native foreground and provider acquisition must be acknowledged for this recording.
@@ -32,15 +39,34 @@ internal class HistoryGpsRecorder(
 ) {
     init { require(maxAgeMillis in 0 until Long.MAX_VALUE) }
 
+    private val mutableReception = MutableStateFlow<HistoryGpsReception?>(null)
+    val reception = mutableReception.asStateFlow()
+
     private val job = scope.launch {
         // Keep the fix cursor across BLE gaps and when a pending ride commits with a later start.
         controller.state.map { it.intent.ride }.distinctUntilChangedBy { it?.id }.collectLatest { ride ->
+            mutableReception.value = null
             if (ride == null) return@collectLatest
             var lastFix: HistoryGpsFix? = null
             var gap: HistoryTick? = null
 
+            var rejectionReported = false
+            fun rejectFix() {
+                if (!rejectionReported) historyGpsLog.record(HistoryGpsEvent.FIX_REJECTED)
+                rejectionReported = true
+            }
+
+            fun loseFix() {
+                val previous = mutableReception.value ?: return
+                if (!previous.lost) {
+                    mutableReception.value = previous.copy(lost = true)
+                    historyGpsLog.record(HistoryGpsEvent.FIX_LOST)
+                }
+            }
+
             suspend fun markGap(now: HistoryTick) {
                 currentCoroutineContext().ensureActive()
+                loseFix()
                 if (gap == null && controller.offerGpsGap(ride.id, now) == HistoryOffer.ACCEPTED) gap = now
             }
 
@@ -70,6 +96,7 @@ internal class HistoryGpsRecorder(
                         capturedElapsed < previous.tick.elapsedMillis) previous
                     else raw?.let { historyGpsFix(ride.started, now, it, maxAgeMillis) }
                     if (fix == null) {
+                        if (raw != null) rejectFix()
                         markGap(now)
                         return@location
                     }
@@ -81,7 +108,20 @@ internal class HistoryGpsRecorder(
                             // Input projection can be overtaken by native revocation. Serialize
                             // the nonblocking offer with that exact recording's capture fence.
                             // A fix unequal to [previous] was built from [raw], so raw's speed belongs to it.
-                            if (foreground.offer(captured) { controller.offerGps(ride.id, fix, raw?.speedMetersPerSecond) } != HistoryOffer.ACCEPTED) return@location
+                            val result = foreground.offer(captured) {
+                                controller.offerGps(ride.id, fix, raw?.speedMetersPerSecond)
+                            }
+                            if (result != HistoryOffer.ACCEPTED) {
+                                rejectFix()
+                                loseFix()
+                                return@location
+                            }
+                            when {
+                                previous == null -> historyGpsLog.record(HistoryGpsEvent.FIRST_FIX)
+                                mutableReception.value?.lost == true -> historyGpsLog.record(HistoryGpsEvent.FIX_RESUMED)
+                            }
+                            mutableReception.value = HistoryGpsReception(captured.identity, fix.tick.elapsedMillis)
+                            rejectionReported = false
                             lastFix = fix
                             gap = null
                         }
@@ -104,6 +144,8 @@ internal class HistoryGpsRecorder(
                 catch (_: Exception) {
                     // A failed optional observer cannot take down its application scope.
                     currentCoroutineContext().ensureActive()
+                    rejectFix()
+                    loseFix()
                     controller.reportGpsObservationFailure(captured)
                 }
             }

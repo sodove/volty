@@ -6,7 +6,8 @@ import kotlinx.coroutines.test.*
 import ru.sodovaya.volty.data.ble.*
 import ru.sodovaya.volty.data.bms.*
 import ru.sodovaya.volty.domain.history.*
-import ru.sodovaya.volty.domain.location.RideLocationState
+import ru.sodovaya.volty.domain.location.*
+import ru.sodovaya.volty.domain.navigation.GeoCoordinate
 import ru.sodovaya.volty.domain.model.*
 import kotlin.test.*
 import kotlin.time.ExperimentalTime
@@ -42,7 +43,7 @@ class HistoryRecordingRuntimeTest {
             f.natives.single().state.value = HistoryLocationCaptureState(capturing = true)
             val observed = mutableListOf<HistoryRecordingStatus>()
             collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.states.collect { observed += it } }
-            runCurrent(); assertEquals(HistoryRecordingRouteStatus.RECORDING, observed.last().route)
+            runCurrent(); assertEquals(HistoryRecordingRouteStatus.STARTING, observed.last().route)
             val controls = assertNotNull(repository.captureControls(observed.last()))
             f.writer.finishGate = gate
             stopping = backgroundScope.async { controls.stop("ride") }
@@ -91,7 +92,7 @@ class HistoryRecordingRuntimeTest {
             assertFalse(recording.storageFailure); assertEquals(HistoryRecordingRouteStatus.STARTING, recording.route)
             assertFalse(recording.telemetryLimited, "qualified ANT telemetry remains numerically available")
             f.natives.single().state.value = HistoryLocationCaptureState(capturing = true)
-            assertEquals(HistoryRecordingRouteStatus.RECORDING, repository.states.first().route)
+            assertEquals(HistoryRecordingRouteStatus.STARTING, repository.states.first().route)
             val controls = assertNotNull(repository.captureControls(repository.states.first()))
             assertEquals(HistoryRecordingActionResult.Failed(HistoryRecordingActionFailure.NOT_APPLIED), controls.stop("other"))
             assertTrue(f.writer.finishes.isEmpty())
@@ -129,11 +130,12 @@ class HistoryRecordingRuntimeTest {
             assertTrue(status.linkConnected)
             assertTrue(status.canStart)
             assertTrue(f.writer.begins.isEmpty())
-            assertTrue(f.service.isEmpty())
+            assertEquals(listOf(true), f.service)
+            assertEquals(1, f.natives.single().starts)
             assertFalse(status.telemetryLimited)
             assertEquals(HistoryRecordingActionResult.Applied, assertNotNull(repository.captureControls(status)).start())
             assertNotNull(repository.states.first().ride)
-            assertEquals(listOf(true), f.service, "Location demand follows the real ride")
+            assertEquals(listOf(true), f.service, "Manual start reuses the GPS session opened on connection")
             assertFalse(status.storageFailure)
         } finally { f.runtime.close(); channel.close() }
     }
@@ -156,8 +158,10 @@ class HistoryRecordingRuntimeTest {
             }
             runCurrent()
             assertTrue(controller.state.value.awaitingMovement)
-            assertTrue(f.service.isEmpty())
+            assertEquals(listOf(true), f.service)
             controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 1))
+            assertEquals(listOf(true, false), f.service)
+            assertEquals(1, f.natives.single().closes)
             assertTrue(f.writer.begins.isEmpty())
             assertTrue(f.writer.finishes.isEmpty())
         } finally { f.runtime.close() }
@@ -190,6 +194,80 @@ class HistoryRecordingRuntimeTest {
             assertEquals(listOf(true), f.service)
             controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 1))
             assertEquals(listOf<String?>("ride"), f.writer.finishes)
+        } finally { f.runtime.close() }
+    }
+
+    @Test fun controllerWarmsGpsOnConnectionButOnlyReplaysPointsFromConfirmedMovement() = runTest {
+        val f = Fixture(this)
+        val repository = RuntimeHistoryRecordingRepository(f.runtime)
+        val controller = f.runtime.prepare().controller
+        val source = HistorySource("wheel", HistorySourceKind.CONTROLLER, "Wheel")
+        fun point() {
+            val fix = RideLocationFix(GeoCoordinate(56.0, 60.0), 5.0, null, null,
+                10_000 + f.elapsed, f.elapsed, LocationSource.GPS, 10_000 + f.elapsed)
+            f.locations.value = RideLocationState(RideLocationStatus.Available(fix), setOf(LocationConsumer.HISTORY_RECORDING))
+            runCurrent()
+        }
+        fun meter(value: Int) {
+            val counter = HistorySample(f.clock.readTick(), HistorySeriesKey(source.id, "trip_distance_km"), value / 1000.0)
+            assertEquals(HistoryOffer.ACCEPTED, controller.offerTelemetry(1,
+                HistoryBatch("ride", listOf(counter), emptyList(), emptyList())))
+            runCurrent()
+        }
+        try {
+            controller.execute(RecordingInput.Connected("wheel", 1, f.clock.readTick()), listOf(source))
+            runCurrent()
+            assertEquals(listOf(true), f.service, "Must start while the activity is still visible")
+            val native = f.natives.single()
+            val ticket = f.foreground.request(assertNotNull(controller.captureGpsRecording())) {}
+            assertTrue(f.foreground.acknowledge(ticket, Any()))
+            assertTrue(f.foreground.admitCapture(ticket))
+            native.state.value = HistoryLocationCaptureState(capturing = true)
+            assertEquals(HistoryRecordingRouteStatus.STARTING, repository.states.first().route)
+            f.elapsed = 100; point()
+            val waiting = repository.states.first()
+            assertEquals(HistoryRecordingRouteStatus.READY, waiting.routeFor("wheel"))
+            assertEquals(HistoryRecordingRouteStatus.IDLE, waiting.routeFor("other"))
+            assertEquals(HistoryRecordingRouteStatus.IDLE, waiting.routeFor(null))
+            f.elapsed = 1_000; meter(0)
+            f.elapsed = 2_000; meter(15); point()
+            f.elapsed = 3_000; meter(29); point()
+            assertNull(repository.states.first().ride)
+            assertTrue(f.writer.begins.isEmpty())
+            assertTrue(f.writer.points.isEmpty())
+            f.elapsed = 4_000; meter(30)
+            assertEquals(listOf("ride"), f.writer.begins)
+            assertEquals(listOf(2_000L, 3_000L), f.writer.points.map { it.tick.elapsedMillis })
+            assertEquals(listOf(true), f.service, "No second foreground launch in the background")
+            assertEquals(1, native.starts)
+            assertEquals(HistoryRecordingRouteStatus.RECORDING, repository.states.first().route)
+            f.elapsed = 14_000; advanceTimeBy(10_001); runCurrent()
+            assertEquals(HistoryRecordingRouteStatus.GAP, repository.states.first().route)
+            f.elapsed = 15_000; point()
+            assertEquals(HistoryRecordingRouteStatus.RECORDING, repository.states.first().route)
+            controller.execute(RecordingInput.ExplicitDisconnect(f.clock.readTick(), 1))
+            assertEquals(HistoryRecordingRouteStatus.IDLE, repository.states.first().route)
+        } finally { f.runtime.close() }
+    }
+
+    @Test fun rejectedGpsWhileStationaryIsUnavailableAndRetryPreservesTheCandidate() = runTest {
+        val f = Fixture(this)
+        val repository = RuntimeHistoryRecordingRepository(f.runtime)
+        val controller = f.runtime.prepare().controller
+        try {
+            controller.execute(RecordingInput.Connected("wheel", 1, f.clock.readTick()),
+                listOf(HistorySource("wheel", HistorySourceKind.CONTROLLER, "Wheel")))
+            val first = f.natives.single()
+            first.state.value = HistoryLocationCaptureState(wanted = false, failure = HistoryLocationCaptureFailure.FOREGROUND)
+            assertEquals(HistoryRecordingRouteStatus.UNAVAILABLE, repository.states.first().route)
+            assertEquals(HistoryRecordingActionResult.Applied, repository.retryLocation())
+            assertEquals(1, first.closes)
+            assertEquals(2, f.natives.size)
+            assertEquals(HistoryRecordingRouteStatus.STARTING, repository.states.first().route)
+            assertTrue(f.writer.begins.isEmpty())
+            controller.execute(RecordingInput.Start("wheel", 1, f.clock.readTick()))
+            assertEquals(listOf("ride"), f.writer.begins)
+            assertEquals(2, f.natives.size)
         } finally { f.runtime.close() }
     }
 
@@ -304,6 +382,7 @@ class HistoryRecordingRuntimeTest {
         val begins = mutableListOf<String>()
         val finishes = mutableListOf<String?>()
         val values = mutableListOf<Double?>()
+        val points = mutableListOf<HistoryGpsFix>()
         var closed = 0
         var closeAttempts = 0
         var failClose = false
@@ -311,6 +390,7 @@ class HistoryRecordingRuntimeTest {
         var finishGate: CompletableDeferred<Unit>? = null
         override suspend fun begin(generation: Long, ride: HistoryRide, sources: List<HistorySource>) { begins += ride.id }
         override fun offer(generation: Long, batch: HistoryBatch): HistoryOffer {
+            points += batch.gps
             values += batch.samples.map { it.value }; return HistoryOffer.ACCEPTED
         }
         override suspend fun finish(generation: Long, tick: HistoryTick, status: HistoryRideStatus, rideId: String?) {
@@ -358,9 +438,11 @@ class HistoryRecordingRuntimeTest {
         val clock = HistoryRecordingClock({
             preparations++; prepareGate?.await(); check(!failPrepare) { "recovery unavailable" }; 7
         }, { 10000 + elapsed }, { elapsed })
+        val locations = MutableStateFlow(RideLocationState())
+        val foreground = HistoryLocationForegroundAuthority({ true }) { "10000000-0000-0000-0000-000000000001" }
         val runtime = HistoryRecordingRuntime(clock, StandardTestDispatcher(test.testScheduler),
-            { check(!failAllocation) { "writer unavailable" }; allocations++; onAllocate?.invoke(); writer }, MutableStateFlow(RideLocationState()),
-            HistoryLocationForegroundAuthority({ true }) { "10000000-0000-0000-0000-000000000001" },
+            { check(!failAllocation) { "writer unavailable" }; allocations++; onAllocate?.invoke(); writer }, locations,
+            foreground,
             { service += it; check(!it || !failService) { "service unavailable" } },
             { scope, _ -> Native(scope).also { natives += it } }, { nextId }, opportunities) { databaseGate?.await() }
         val vehicle = Vehicle("bike", "Bike", "bicycle", listOf(Pack(0, "Pack", BmsType.ANT_BMS, "AA")), emptyList(),

@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.dashboard
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -94,6 +95,7 @@ import volty.composeapp.generated.resources.status_scanning
 @Composable
 fun DashboardScreen(
     component: DashboardComponent,
+    recordingRoute: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE,
 ) {
     val state by component.state.collectAsState()
     val data = state.data
@@ -135,6 +137,7 @@ fun DashboardScreen(
             name = vehicle?.name ?: stringResource(Res.string.no_battery),
             statusText = statusLabel,
             statusColor = statusColor,
+            recordingRoute = recordingRoute,
             iconKey = vehicle?.vehicleType?.iconKey,
             onClick = component::onPillClicked
         )

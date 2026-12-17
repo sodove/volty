@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.ride
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -119,6 +120,7 @@ internal fun LightRideDashboard(
     recentSpeeds: List<Float>,
     layoutMode: LightLayoutMode,
     statusColor: Color,
+    recordingRoute: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE,
     faults: List<RideDashboardComponent.FaultEntry> = emptyList(),
     modifier: Modifier = Modifier,
     mapLayer: (@Composable () -> Unit)? = null,
@@ -219,6 +221,7 @@ internal fun LightRideDashboard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             LightTopBar(
+                recordingRoute = recordingRoute,
                 name = state.vehicle?.name ?: stringResource(Res.string.no_battery),
                 statusColor = if (state.connection is ru.sodovaya.volty.domain.model.ConnectionState.Connected) LocalLightHudPalette.current.battery else statusColor,
                 onPillClick = component::onPillClicked,
@@ -560,6 +563,7 @@ private fun LightTopGraph(
 
 @Composable
 private fun LightTopBar(
+    recordingRoute: HistoryRecordingRouteStatus,
     name: String,
     statusColor: Color,
     onPillClick: () -> Unit,
@@ -573,7 +577,8 @@ private fun LightTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LightCircleButton(Icons.Default.Groups, "Nearby", onClick = onNearby)
-        LightVehiclePill(name, layoutMode, onPillClick, Modifier.weight(1f), statusColor = statusColor)
+        LightVehiclePill(name, layoutMode, onPillClick, Modifier.weight(1f), statusColor = statusColor,
+            recordingRoute = recordingRoute)
         LightCircleButton(Icons.Default.Settings, "Настройки", onClick = onSettings)
     }
 }

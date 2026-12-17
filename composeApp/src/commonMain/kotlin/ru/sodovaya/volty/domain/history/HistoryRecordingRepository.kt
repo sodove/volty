@@ -2,13 +2,20 @@ package ru.sodovaya.volty.domain.history
 
 import kotlinx.coroutines.flow.Flow
 
-enum class HistoryRecordingRouteStatus { IDLE, STARTING, RECORDING, UNAVAILABLE, STOPPING }
+enum class HistoryRecordingRouteStatus { IDLE, STARTING, READY, RECORDING, GAP, UNAVAILABLE, STOPPING }
 data class HistoryRecordingStatus(val available: Boolean = false, val ride: HistoryRide? = null,
     val linkConnected: Boolean = false, val manuallyStopped: Boolean = false,
     val canStart: Boolean = false, val canStop: Boolean = false,
     val route: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE, val storageFailure: Boolean = false,
     val controlTarget: HistoryRecordingControlTarget? = null,
-    val telemetryLimited: Boolean = false)
+    val telemetryLimited: Boolean = false,
+    /** Live location may be armed before a ride is eligible for storage. */
+    val pendingVehicleId: String? = null)
+
+/** A switch to a different vehicle must not inherit the previous vehicle's GPS status. */
+internal fun HistoryRecordingStatus.routeFor(vehicleId: String?): HistoryRecordingRouteStatus =
+    if (vehicleId != null && vehicleId == (ride?.vehicleId ?: pendingVehicleId)) route
+    else HistoryRecordingRouteStatus.IDLE
 
 /** Opaque, issued with a displayed snapshot. Equality tracks the selection, not
  * telemetry counters or a newly allocated wrapper around the same capability. */

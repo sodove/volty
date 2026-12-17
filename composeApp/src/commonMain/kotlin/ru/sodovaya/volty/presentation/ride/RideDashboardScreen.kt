@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.ride
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,6 +170,7 @@ fun RideDashboardScreen(
     onOpenConversation: () -> Unit = {},
     navigationState: LightNavigationState? = null,
     navigationCallbacks: LightNavigationCallbacks? = null,
+    recordingRoute: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE,
 ) {
     val state by component.state.collectAsState()
     val vehicle = state.vehicle
@@ -286,6 +288,7 @@ fun RideDashboardScreen(
                 name = vehicle?.name ?: stringResource(Res.string.no_battery),
                 statusText = statusLabel,
                 statusColor = statusColor,
+                recordingRoute = recordingRoute,
                 iconKey = vehicle?.vehicleType?.iconKey,
                 onClick = component::onPillClicked
             )
@@ -340,6 +343,7 @@ fun RideDashboardScreen(
                     gpsSpeedKmh = gpsSpeedKmh
                 )
                 DashboardStyle.LIGHT -> LightRideDashboard(
+                    recordingRoute = recordingRoute,
                     component = component,
                     state = state,
                     maxSpeedKmh = vehicleMaxSpeed,

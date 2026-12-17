@@ -6,10 +6,12 @@
     <string name="history_recording_waiting_movement">Automatic recording starts when you ride.</string>
     <string name="history_recording_link_lost">Vehicle disconnected</string>
     <string name="history_recording_connected">Vehicle connected</string>
-    <string name="history_recording_gps_starting">Connecting GPS…</string>
-    <string name="history_recording_gps_connected">GPS connected</string>
-    <string name="history_recording_gps_stopping">Stopping GPS…</string>
-    <string name="history_recording_gps_unavailable">GPS unavailable. Telemetry and route have separate availability.</string>
+    <string name="history_recording_gps_starting">Waiting for GPS</string>
+    <string name="history_recording_gps_ready">GPS ready. The ride will be saved after 30 m of movement.</string>
+    <string name="history_recording_gps_connected">Recording route</string>
+    <string name="history_recording_gps_gap">No recent GPS fix</string>
+    <string name="history_recording_gps_stopping">Stopping route recording</string>
+    <string name="history_recording_gps_unavailable">GPS unavailable. Route recording is off.</string>
     <string name="history_recording_unavailable">Recording controls are unavailable. Reconnect the vehicle and try again.</string>
     <string name="history_recording_changed">Recording changed. Check its current state and try again.</string>
     <string name="history_recording_storage_error">Recording storage error. Data may not be saved.</string>

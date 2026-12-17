@@ -13,7 +13,7 @@ internal class RuntimeHistoryRecordingRepository(private val runtime: HistoryRec
         val binding = status.binding
         if (binding == null || status.closing) flowOf(HistoryRecordingStatus())
         else combine(binding.controller.state, binding.locations, binding.writerDiagnostics,
-            binding.controller.gpsAdmissionChanges) { recording, location, writer, _ ->
+            binding.controller.gpsAdmissionChanges, binding.reception) { recording, location, writer, _, reception ->
             if (runtime.status.value.binding !== binding || runtime.status.value.closing) HistoryRecordingStatus()
             else {
                 val intent = recording.intent
@@ -22,20 +22,29 @@ internal class RuntimeHistoryRecordingRepository(private val runtime: HistoryRec
                 val active = binding.controller.captureGpsRecording()
                 val sameGpsOwner = active != null && location != null && active.rideId == location.recording.rideId &&
                     active.generation == location.recording.generation && active.identity === location.recording.identity
+                val candidate = intent.ride
+                val point = reception?.takeIf { it.identity === active?.identity }
+                val storageFailure = writer.failure != null || writer.closed
                 val route = when {
-                    recording.awaitingMovement -> HistoryRecordingRouteStatus.IDLE
-                    location == null -> if (ride == null) HistoryRecordingRouteStatus.IDLE else HistoryRecordingRouteStatus.UNAVAILABLE
-                    !sameGpsOwner || !location.state.wanted || ride == null -> HistoryRecordingRouteStatus.STOPPING
-                    location.state.failure != null -> HistoryRecordingRouteStatus.UNAVAILABLE
-                    location.state.capturing -> HistoryRecordingRouteStatus.RECORDING
-                    else -> HistoryRecordingRouteStatus.STARTING
+                    candidate == null -> if (location == null) HistoryRecordingRouteStatus.IDLE else HistoryRecordingRouteStatus.STOPPING
+                    active == null -> HistoryRecordingRouteStatus.STOPPING
+                    recording.demandFailure != null || storageFailure -> HistoryRecordingRouteStatus.UNAVAILABLE
+                    location == null -> HistoryRecordingRouteStatus.STARTING
+                    !sameGpsOwner -> HistoryRecordingRouteStatus.STOPPING
+                    location.state.failure != null || !location.state.wanted -> HistoryRecordingRouteStatus.UNAVAILABLE
+                    !location.state.capturing || point == null -> HistoryRecordingRouteStatus.STARTING
+                    point.lost -> HistoryRecordingRouteStatus.GAP
+                    point.elapsedMillis < candidate.started.elapsedMillis -> HistoryRecordingRouteStatus.STARTING
+                    recording.awaitingMovement -> HistoryRecordingRouteStatus.READY
+                    else -> HistoryRecordingRouteStatus.RECORDING
                 }
                 HistoryRecordingStatus(available = true, ride = ride, linkConnected = intent.linkConnected,
                     manuallyStopped = intent.manuallyStopped,
                     canStart = controls != null && ride == null &&
                         (intent.manuallyStopped || recording.awaitingMovement && intent.linkConnected),
                     canStop = controls != null && ride != null, route = route,
-                    storageFailure = writer.failure != null || writer.closed,
+                    storageFailure = storageFailure,
+                    pendingVehicleId = candidate?.vehicleId.takeIf { recording.awaitingMovement },
                     controlTarget = controls?.let { HistoryRecordingControlTarget(this, binding, it.identity, wrap(binding, it)) },
                     telemetryLimited = controls?.telemetryLimited ?: false)
             }

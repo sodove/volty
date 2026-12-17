@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.common
 
+import ru.sodovaya.volty.domain.history.HistoryRecordingRouteStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ fun VehiclePill(
     statusText: String,
     statusColor: Color = voltyStatusColors().connected,
     iconKey: String? = null,
+    recordingRoute: HistoryRecordingRouteStatus = HistoryRecordingRouteStatus.IDLE,
     onClick: () -> Unit
 ) {
     Row(
@@ -49,9 +51,11 @@ fun VehiclePill(
             VehicleMark(iconKey, Modifier.size(28.dp), MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.onPrimary)
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(statusText, fontSize = 11.sp, color = statusColor)
         }
+        RouteGpsIndicator(recordingRoute)
         Text("⌄", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
     }
 }

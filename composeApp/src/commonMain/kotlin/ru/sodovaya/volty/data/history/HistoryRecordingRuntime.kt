@@ -32,7 +32,8 @@ internal class HistoryRecordingRuntime(
 ) {
     internal class Binding(val controller: RideRecordingController, val ingress: HistoryTelemetryIngress,
         val locations: Flow<HistoryRecordingLocationSnapshot?>,
-        val writerDiagnostics: StateFlow<HistoryWriterDiagnostics>)
+        val writerDiagnostics: StateFlow<HistoryWriterDiagnostics>,
+        val reception: StateFlow<HistoryGpsReception?>)
     internal data class Status(val binding: Binding? = null, val closing: Boolean = false)
     private val mutableStatus = MutableStateFlow(Status())
     val status = mutableStatus.asStateFlow()
@@ -69,10 +70,10 @@ internal class HistoryRecordingRuntime(
                         { createLocationSession(scope, it) })
                     // clock.prepare already recovered interrupted rows, before writer construction.
                     controller = RideRecordingController(writer, demand, newId, { 0 }, automaticRideScope = scope)
+                    val gps = HistoryGpsRecorder(scope, controller, locations, foreground, clock::readTick)
                     val binding = Binding(controller,
                         HistoryTelemetryIngress(controller, clock::readTick, manageConnections = true),
-                        demand.locationStates, writer.diagnostics)
-                    val gps = HistoryGpsRecorder(scope, controller, locations, foreground, clock::readTick)
+                        demand.locationStates, writer.diagnostics, gps.reception)
                     val retries = scope.launch {
                         try {
                             retryOpportunities.collect { if (!closing) controller.retryDemand() }

@@ -1,18 +1,20 @@
 package ru.sodovaya.volty.data.history
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import ru.sodovaya.volty.diagnostics.HistoryGpsEvent
+import ru.sodovaya.volty.diagnostics.historyGpsLog
 import ru.sodovaya.volty.domain.history.*
 
 data class HistoryRecordingFailure(val rideId: String, val failureType: String)
@@ -50,9 +52,7 @@ class RideRecordingController(
     private data class Owner(val generation: Long, val intent: RecordingIntent, val sources: Set<String>,
         val last: HistoryTick, val gate: HistoryAdmissionGate = HistoryAdmissionGate(last),
         val failure: MutableStateFlow<String?> = MutableStateFlow(null), val identity: Any = Any(),
-        val prelude: AutomaticRidePrelude? = null) {
-        val needsGps: Boolean get() = prelude?.needsGps ?: true
-    }
+        val prelude: AutomaticRidePrelude? = null)
     private val mutableState = MutableStateFlow(HistoryRecordingRuntimeState())
     val state: StateFlow<HistoryRecordingRuntimeState> = mutableState
     private val admission = MutableStateFlow<Owner?>(null)
@@ -85,7 +85,7 @@ class RideRecordingController(
                 val owner = owned
                 val start = owner?.prelude?.confirmedStart
                 if (owner != null && start != null) activatePending(owner, start)
-                else requestDemand(owner?.needsGps == true)
+                requestDemand(owned != null)
             }
         }
         currentCoroutineContext().ensureActive()
@@ -173,7 +173,8 @@ class RideRecordingController(
                 owned = null
                 mutableState.value = mutableState.value.copy(
                     intent = previous.copy(ride = null, linkConnected = false), awaitingMovement = false)
-                if (candidate.needsGps) requestDemand(false)
+                historyGpsLog.record(if (owner.prelude == null) HistoryGpsEvent.RIDE_ENDED else HistoryGpsEvent.DISCARDED)
+                requestDemand(false)
             }
             transition.begin?.let { ride ->
                 check(nextGeneration < Long.MAX_VALUE) { "Recording generation exhausted" }
@@ -184,7 +185,10 @@ class RideRecordingController(
                 val recordedSources = historyRecordedSources(sourceSnapshot ?: emptyList())
                 val prelude = if (input is RecordingInput.Connected && automaticRideScope != null)
                     AutomaticRidePrelude(recordedSources) else null
-                if (prelude == null) writer.begin(generation, ride, recordedSources)
+                if (prelude == null) {
+                    writer.begin(generation, ride, recordedSources)
+                    historyGpsLog.record(HistoryGpsEvent.RIDE_STARTED)
+                } else historyGpsLog.record(HistoryGpsEvent.CONNECTED)
                 owned = Owner(generation, transition.intent, recordedSources.map { it.id }.toSet(),
                     ride.started, prelude = prelude)
                 mutableTelemetryFailure.value = null
@@ -199,7 +203,10 @@ class RideRecordingController(
             mutableState.value = mutableState.value.copy(intent = transition.intent,
                 awaitingMovement = owner?.prelude != null)
             admission.value = owner
-            if (transition.begin != null && owner?.needsGps == true) requestDemand(true)
+            // Waiting for controller movement used to defer GPS as well. By 30 m the screen
+            // could already be locked and Android could refuse location foreground promotion.
+            // Arm GPS with the connection. Only the writer waits for confirmed movement.
+            if (transition.begin != null) requestDemand(true)
         }
     }
 
@@ -219,7 +226,6 @@ class RideRecordingController(
         owned = active
         admission.value = active
         mutableState.value = mutableState.value.copy(intent = active.intent, awaitingMovement = false)
-        if (!candidate.needsGps) requestDemand(true)
     }
 
     private suspend fun materialize(owner: Owner, start: HistoryTick): Owner {
@@ -227,6 +233,7 @@ class RideRecordingController(
         val ride = checkNotNull(owner.intent.ride).copy(started = start)
         val replay = prelude.replay(ride)
         writer.begin(owner.generation, ride, prelude.sources)
+        historyGpsLog.record(HistoryGpsEvent.RIDE_STARTED)
         val active = owner.copy(intent = owner.intent.copy(ride = ride), prelude = null)
         try {
             if (writer.offer(active.generation, replay) != HistoryOffer.ACCEPTED)

@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.sodovaya.volty.data.location.LocationDemandCoordinator
+import ru.sodovaya.volty.diagnostics.HistoryGpsEvent
+import ru.sodovaya.volty.diagnostics.historyGpsLog
 import ru.sodovaya.volty.domain.location.LocationConsumer
 
 internal enum class HistoryLocationCaptureFailure { LAUNCH, FOREGROUND, PROVIDER, CLEANUP }
@@ -78,6 +80,7 @@ internal class HistoryLocationCapture(
                 phase = HistoryLocationCaptureFailure.FOREGROUND
                 if (!foreground.awaitReady(ticket, startupTimeoutMillis)) { failure(phase); return@launch }
                 if (!state.value.wanted) return@launch
+                historyGpsLog.record(HistoryGpsEvent.SERVICE_READY)
                 phase = HistoryLocationCaptureFailure.PROVIDER
                 if (!demand.acquire(nativeTicket)) { failure(phase); return@launch }
                 currentCoroutineContext().ensureActive()
@@ -86,6 +89,7 @@ internal class HistoryLocationCapture(
                 mutableState.update { if (it.wanted) it.copy(capturing = true) else it }
                 currentCoroutineContext().ensureActive()
                 installed = state.value.capturing && foreground.canCapture(recording)
+                if (installed) historyGpsLog.record(HistoryGpsEvent.PROVIDER_READY)
             } catch (_: CancellationException) {
                 // User cancellation already cancels the result. Native loss/timeout instead
                 // completes false after original cleanup, leaving ordinary telemetry alone.
@@ -107,6 +111,7 @@ internal class HistoryLocationCapture(
     }
 
     private fun failure(reason: HistoryLocationCaptureFailure) {
+        if (reason == HistoryLocationCaptureFailure.PROVIDER) historyGpsLog.record(HistoryGpsEvent.PROVIDER_FAILED)
         mutableState.update { if (it.wanted) it.copy(failure = reason) else it }
     }
 
@@ -115,6 +120,7 @@ internal class HistoryLocationCapture(
             it.copy(wanted = false, capturing = false,
                 failure = if (it.wanted && reason != null) reason else it.failure)
         }
+        if (previous.wanted && reason != null && previous.capturing) historyGpsLog.record(HistoryGpsEvent.SERVICE_LOST)
         foreground.fenceCapture(lost)
         foreground.stop(lost)
         positives.cancel()
@@ -129,7 +135,10 @@ internal class HistoryLocationCapture(
 
     private suspend fun releaseNative(): Boolean = withContext(NonCancellable + queued) {
         cleanup.withLock {
+            val held = demand.nativeDemandHeld.value
             val released = demand.release(nativeTicket)
+            if (!released) historyGpsLog.record(HistoryGpsEvent.CLEANUP_FAILED)
+            else if (held && !demand.nativeDemandHeld.value) historyGpsLog.record(HistoryGpsEvent.RELEASED)
             mutableState.update {
                 when {
                     !released -> it.copy(failure = HistoryLocationCaptureFailure.CLEANUP)
