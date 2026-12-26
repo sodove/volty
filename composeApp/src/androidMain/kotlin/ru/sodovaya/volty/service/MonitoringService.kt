@@ -15,27 +15,36 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import ru.sodovaya.volty.data.prefs.AppPrefs
 import ru.sodovaya.volty.domain.alert.AlarmDriver
+import ru.sodovaya.volty.domain.model.cellCountOrNull
 import ru.sodovaya.volty.domain.repository.BmsRepository
 import ru.sodovaya.volty.domain.repository.VehicleRepository
 import ru.sodovaya.volty.notification.AudibleAlarmHolder
 import ru.sodovaya.volty.notification.LiveSummary
 import ru.sodovaya.volty.notification.NotificationChannels
 import ru.sodovaya.volty.notification.Notifier
+import ru.sodovaya.volty.notification.liveSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MonitoringService : Service() {
 
     companion object {
@@ -176,27 +185,36 @@ class MonitoringService : Service() {
         ).also { it.start() }
 
         scope.launch {
-            bmsRepository.activeData
-                .combine(bmsRepository.activeVehicle) { d, v -> d to v }
-                .sample(2.seconds)
+            combine(bmsRepository.activeVehicle, bmsRepository.connectionState) { vehicle, connection ->
+                vehicle.takeIf { connection is ru.sodovaya.volty.domain.model.ConnectionState.Connected }
+            }.distinctUntilChanged().flatMapLatest { vehicle ->
+                if (vehicle == null) flowOf(null)
+                else {
+                    // Follow the same long and short power windows as the dashboard.
+                    val nominalV = vehicle.cellCountOrNull?.takeIf { it > 0 }
+                        ?.let { it * vehicle.chemistry.nominalCellV }
+                    // Averages scan the ring buffer. Pay for them only on a repaint while charging.
+                    bmsRepository.activeVehicleData.sample(2.seconds).map { vehicleData ->
+                        val data = vehicleData.aggregate
+                        val charging = data.isConnected && data.hasPower && data.power > 0.05f && !vehicleData.isPartial
+                        val average = if (charging) bmsRepository.movingAverage(vehicle.averagingWindowMin.minutes).first() else null
+                        val recent = if (charging) bmsRepository.movingAverage(30.seconds).first() else null
+                        val voltage = nominalV ?: data.voltage.takeIf { data.isConnected && it > 0f } ?: 0f
+                        liveSummary(vehicle.name, data, average?.avgPowerW, recent?.avgPowerW,
+                            voltage, false, isPartial = vehicleData.isPartial).copy(connected = true)
+                    }
+                }
+            }
                 // Combined AFTER the throttle, deliberately. A silence is a press,
                 // not telemetry: folding it in before `sample` would hold the
                 // rider's own action back for up to two seconds, and on the frozen
                 // link this button exists for the next battery sample is the only
                 // thing that would ever release it. After the throttle it repaints
                 // the notification on the press, against the last ride figures.
-                .combine(driver.isSilenced) { (data, vehicle), silenced ->
-                    if (vehicle == null) null
-                    else LiveSummary(
-                        vehicleName = vehicle.name,
-                        socPercent = data.soc.toInt(),
-                        voltageV = data.voltage,
-                        currentA = data.current,
-                        etaText = null,
-                        alarmSilenced = silenced
-                    )
+                .combine(driver.isSilenced) { summary, silenced -> summary?.copy(alarmSilenced = silenced) }
+                .collect { summary ->
+                    notifier.showLive(summary ?: LiveSummary("", null, null, null, connected = false))
                 }
-                .collect { summary -> summary?.let(notifier::showLive) }
         }
     }
 
@@ -219,7 +237,7 @@ class MonitoringService : Service() {
     private fun seedNotification(): Notification = NotificationCompat.Builder(this, NotificationChannels.LIVE)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Volty")
-        .setContentText("Starting…")
+        .setContentText(getString(ru.sodovaya.volty.R.string.live_starting))
         .setOngoing(true)
         .build()
 

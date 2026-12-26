@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_wizard_mode_title">Как подключить транспорт?</string>
+    <string name="ux_wizard_without_controller">Продолжить без контроллера</string>
+    <string name="ux_wizard_scan_empty">Подходящих устройств пока нет. Включите устройство и поднесите телефон ближе.</string>
+    <string name="ux_wizard_scan_retry">Повторить поиск</string>
+</resources>

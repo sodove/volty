@@ -41,12 +41,8 @@ import androidx.compose.ui.unit.sp
 import ru.sodovaya.volty.domain.model.BmsType
 import ru.sodovaya.volty.domain.model.ControllerType
 import ru.sodovaya.volty.domain.model.DemoProfile
-import ru.sodovaya.volty.domain.model.Vehicle
-import ru.sodovaya.volty.domain.model.primaryAddress
 import ru.sodovaya.volty.domain.repository.DiscoveredDevice
 import ru.sodovaya.volty.presentation.common.bmsTypeLabel
-import ru.sodovaya.volty.presentation.common.VehicleMark
-import ru.sodovaya.volty.presentation.common.vehicleSourceLabel
 import org.jetbrains.compose.resources.stringResource
 import volty.composeapp.generated.resources.Res
 import volty.composeapp.generated.resources.picker_add_new
@@ -58,10 +54,12 @@ import volty.composeapp.generated.resources.picker_error
 import volty.composeapp.generated.resources.picker_found_nearby
 import volty.composeapp.generated.resources.picker_guest_subtitle
 import volty.composeapp.generated.resources.picker_guest_title
-import volty.composeapp.generated.resources.picker_my_in_range
 import volty.composeapp.generated.resources.picker_other_nearby
 import volty.composeapp.generated.resources.picker_pick_type_title
 import volty.composeapp.generated.resources.picker_scanning
+import volty.composeapp.generated.resources.ux_no_devices
+import volty.composeapp.generated.resources.ux_wizard_scan_retry
+import ru.sodovaya.volty.presentation.autoconnect.connectionFailureText
 import volty.composeapp.generated.resources.picker_section_battery
 import volty.composeapp.generated.resources.picker_section_controller
 import volty.composeapp.generated.resources.picker_signal_colder
@@ -87,7 +85,7 @@ fun PickerScreen(component: PickerComponent) {
     }
     val subtitle = when (state.mode) {
         "guest" -> stringResource(Res.string.picker_guest_subtitle)
-        else -> stringResource(Res.string.picker_found_nearby, state.myInRange.size + state.otherNearby.size)
+        else -> stringResource(Res.string.picker_found_nearby, state.otherNearby.size + state.otherDevices.size)
     }
 
     Scaffold(
@@ -107,82 +105,85 @@ fun PickerScreen(component: PickerComponent) {
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 12.dp)
-        ) {
-            if (state.error != null) {
-                Text(
-                    stringResource(Res.string.picker_error, state.error ?: ""),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    fontSize = 12.sp
-                )
-            }
-
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                if (state.mode == "cold" && state.myInRange.isNotEmpty()) {
-                    item { SectionHeader(stringResource(Res.string.picker_my_in_range)) }
-                    items(state.myInRange, key = { "v-" + it.id }) { v ->
-                        VehicleRow(
-                            vehicle = v,
-                            // Mirrors what PickerComponent.onConnectKnown stores.
-                            isConnecting = state.connecting == v.primaryAddress,
-                            onClick = { component.onConnectKnown(v) }
-                        )
-                    }
-                }
-
-                pickerScanItems(state, component) {
-                    SectionHeader(
-                        if (state.mode == "guest") stringResource(Res.string.picker_detected)
-                        else stringResource(Res.string.picker_other_nearby)
-                    )
-                }
-
-                if (state.myInRange.isEmpty() && state.otherNearby.isEmpty() && state.otherDevices.isEmpty()) {
-                    item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(stringResource(Res.string.picker_scanning), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal = 12.dp)) {
+            // Fixed actions used to leave only a few pixels for the scan in landscape.
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val inlineActions = maxHeight < 360.dp * fontScale
+            Column(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f)) {
+                    state.error?.let { error ->
+                        item(key = "scan-error") {
+                            Text(
+                                stringResource(Res.string.picker_error, connectionFailureText(error)),
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                fontSize = 12.sp,
+                            )
                         }
                     }
+                    pickerScanItems(state, component) {
+                        SectionHeader(
+                            if (state.mode == "guest") stringResource(Res.string.picker_detected)
+                            else stringResource(Res.string.picker_other_nearby)
+                        )
+                    }
+                    if (state.otherNearby.isEmpty() && state.otherDevices.isEmpty()) {
+                        item(key = "scan-empty") { EmptyScan(state, component) }
+                    }
+                    if (inlineActions) item(key = "scan-actions") { PickerActions(state, component) }
                 }
-            }
-
-            if (state.mode == "add") {
-                HorizontalDivider()
-                TextButton(
-                    onClick = component::onAddNewBattery,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                ) {
-                    Text(stringResource(Res.string.picker_add_advanced))
-                }
-            } else {
-                HorizontalDivider()
-                TextButton(
-                    onClick = component::onAddNewBattery,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                ) {
-                    Text(stringResource(Res.string.picker_add_new))
-                }
-                TextButton(
-                    onClick = { component.onTryDemo(DemoProfile.SCOOTER) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(Res.string.picker_try_demo))
-                }
-                TextButton(
-                    onClick = { component.onTryDemo(DemoProfile.WHEEL) },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                ) {
-                    Text(stringResource(Res.string.picker_try_demo_wheel))
-                }
+                if (!inlineActions) PickerActions(state, component)
             }
         }
 
         PickerTypeSheet(state, component)
+    }
+}
+
+@Composable
+private fun EmptyScan(state: PickerComponent.State, component: PickerComponent) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        val emptyHint by androidx.compose.runtime.produceState(false, state.connecting, state.scanAttempt) {
+            value = false
+            kotlinx.coroutines.delay(4_000)
+            value = state.connecting == null
+        }
+        Text(stringResource(if (emptyHint) Res.string.ux_no_devices else Res.string.picker_scanning),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (emptyHint) TextButton(onClick = component::onRetryScan) {
+            Text(stringResource(Res.string.ux_wizard_scan_retry))
+        }
+    }
+}
+
+@Composable
+private fun PickerActions(state: PickerComponent.State, component: PickerComponent) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
+        TextButton(
+            onClick = component::onAddNewBattery,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        ) {
+            Text(stringResource(if (state.mode == "add") Res.string.picker_add_advanced else Res.string.picker_add_new))
+        }
+        if (state.mode != "add") {
+            TextButton(
+                onClick = { component.onTryDemo(DemoProfile.SCOOTER) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(Res.string.picker_try_demo))
+            }
+            TextButton(
+                onClick = { component.onTryDemo(DemoProfile.WHEEL) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            ) {
+                Text(stringResource(Res.string.picker_try_demo_wheel))
+            }
+        }
     }
 }
 
@@ -270,34 +271,6 @@ private fun SectionHeader(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
     )
-}
-
-@Composable
-private fun VehicleRow(vehicle: Vehicle, isConnecting: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(enabled = !isConnecting, onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        VehicleMark(vehicle.vehicleType.iconKey, Modifier.size(38.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(vehicle.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            // Drop the whole source segment (and its separator) when there is no
-            // label, rather than leaving a dangling "·" or an empty slot.
-            val source = vehicleSourceLabel(vehicle)
-            Text(
-                if (source != null) "$source  ·  saved" else "saved",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-            )
-        }
-        if (isConnecting) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-    }
 }
 
 @Composable

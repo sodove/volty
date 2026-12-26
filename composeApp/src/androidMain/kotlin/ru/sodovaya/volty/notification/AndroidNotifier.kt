@@ -33,10 +33,24 @@ class AndroidNotifier(
      * force — is [LiveNotificationText]'s decision, where a test can reach it.
      */
     override fun showLive(summary: LiveSummary) {
+        val eta = if (!summary.charging) null else {
+            val minutes = summary.etaMinutes
+            when {
+                minutes == null -> context.getString(R.string.live_eta_unknown)
+                minutes == 0 -> context.getString(R.string.live_eta_under_minute)
+                minutes < 60 -> context.getString(R.string.live_eta_minutes, minutes)
+                else -> context.getString(R.string.live_eta_hours_minutes, minutes / 60, minutes % 60)
+            }
+        }
+        val content = LiveNotificationText.content(summary, eta,
+            context.getString(R.string.live_alarm_silenced_note), context.getString(R.string.live_disconnected))
+        val silenceAction = LiveNotificationText.silenceAction(summary.alarmSilenced,
+            context.getString(R.string.live_silence), context.getString(R.string.live_silenced))
         val builder = NotificationCompat.Builder(context, NotificationChannels.LIVE)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Volty · ${summary.vehicleName}")
-            .setContentText(LiveNotificationText.content(summary))
+            .setContentTitle(if (summary.vehicleName.isBlank()) "Volty" else "Volty · ${summary.vehicleName}")
+            .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -44,8 +58,8 @@ class AndroidNotifier(
             // Silence comes first: it is the one a rider reaches for with the
             // alarm sounding in their pocket, and the alternative next to it ends
             // the ride's telemetry. See MonitoringService.ACTION_SILENCE.
-            .addAction(0, LiveNotificationText.silenceAction(summary.alarmSilenced), silenceIntent())
-            .addAction(0, LiveNotificationText.DISCONNECT, disconnectIntent())
+            .addAction(0, silenceAction, silenceIntent())
+            .addAction(0, context.getString(R.string.live_disconnect), disconnectIntent())
         manager?.notify(LIVE_NOTIFICATION_ID, builder.build())
     }
 

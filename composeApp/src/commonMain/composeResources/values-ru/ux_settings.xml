@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">Поиск по настройкам</string>
+    <string name="settings_search_clear">Очистить поиск</string>
+    <string name="settings_search_empty">Ничего не найдено</string>
+    <string name="settings_search_dashboard">Стиль дашборда, время показа ошибок и алертов</string>
+    <string name="settings_search_units">Метрические и имперские единицы, скорость и расстояние</string>
+    <string name="settings_search_connection">Bluetooth, время поиска и отсчёт автоподключения</string>
+    <string name="settings_search_alerts">Звук алертов, громкость и воспроизведение музыки</string>
+    <string name="settings_search_voice">Громкость прослушивания, аудиовыход и приглушение музыки</string>
+    <string name="settings_search_microphone">Телефон или гарнитура, усиление, шумоподавление и порог речи</string>
+    <string name="settings_search_maps">Офлайн-навигация, регионы и загрузка карт</string>
+    <string name="settings_search_theme">Светлая, тёмная и системная тема, динамический цвет</string>
+    <string name="settings_search_credits">Авторы, открытый код и лицензии</string>
+    <string name="settings_search_developer">Отладка, диагностика, логи и экспорт базы</string>
+    <string name="settings_alerts_global_title">Общий звук тревоги</string>
+    <string name="settings_alerts_global_hint">Применяется сразу ко всем ТС, даже если выйти без сохранения.</string>
+    <string name="settings_alerts_vehicle_title">Правила алертов ТС</string>
+    <string name="settings_alerts_vehicle_hint">Пределы батареи, уведомления и пороги применяются к этому ТС после нажатия «Сохранить».</string>
+</resources>

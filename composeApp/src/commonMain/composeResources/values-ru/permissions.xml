@@ -10,7 +10,7 @@
     <string name="permission_receive_data">Получать заряд, скорость и температуру.</string>
     <string name="permission_bluetooth_note">Уведомления предложим отдельно. А сейчас можно попробовать Volty в деморежиме.</string>
     <string name="permission_bluetooth_note_only">Можно пропустить этот шаг и попробовать Volty в деморежиме, не выдавая доступ.</string>
-    <string name="permission_bluetooth_action">Разрешить и найти транспорт</string>
+    <string name="permission_bluetooth_action">Разрешить доступ к Bluetooth</string>
     <string name="permission_notifications_title">Предупреждать в пути?</string>
     <string name="permission_notifications_body">Разрешите уведомления, чтобы видеть состояние подключения и предупреждения, когда Volty свёрнут.</string>
     <string name="permission_notification_status">Видеть состояние подключения в уведомлениях.</string>

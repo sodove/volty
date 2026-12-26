@@ -1,0 +1,6 @@
+<resources>
+    <string name="history_ux_trim_duration">Duration: %1$s</string>
+    <string name="history_ux_search">Search loaded rides by date or vehicle</string>
+    <string name="history_ux_clear_search">Clear search</string>
+    <string name="history_ux_no_matches">No matching loaded rides. Try another search or load older rides.</string>
+</resources>

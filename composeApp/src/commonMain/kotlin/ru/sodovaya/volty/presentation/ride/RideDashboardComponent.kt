@@ -44,6 +44,7 @@ import kotlin.time.Duration.Companion.seconds
 
 interface RideDashboardComponent {
     val state: StateFlow<State>
+    val traces: RideTraceStore
     fun onPillClicked()
     fun onSheetDismiss()
     fun onSwitchVehicle(v: Vehicle)
@@ -211,6 +212,8 @@ class DefaultRideDashboardComponent(
     private val onAddVehicleRequested: () -> Unit,
     private val onDisconnectRequested: () -> Unit,
     private val onEditVehicleRequested: (String) -> Unit = {},
+    override val traces: RideTraceStore = RideTraceStore(),
+    private val onSwitchRequested: ((String) -> Unit)? = null,
     private val rangeSource: ru.sodovaya.volty.data.energy.RangeSource? = null,
     private val calibrationMute: ru.sodovaya.volty.domain.alert.CalibrationMute,
 ) : RideDashboardComponent, ComponentContext by componentContext {
@@ -1030,11 +1033,16 @@ class DefaultRideDashboardComponent(
     override fun onPillClicked() { _state.update { it.copy(sheetOpen = !it.sheetOpen) } }
     override fun onSheetDismiss() { _state.update { it.copy(sheetOpen = false) } }
 
+    private var switchJob: Job? = null
+
     override fun onSwitchVehicle(v: Vehicle) {
-        scope.launch {
-            _state.update { it.copy(sheetOpen = false) }
+        if (switchJob?.isActive == true) return
+        _state.update { it.copy(sheetOpen = false) }
+        switchJob = scope.launch {
             bmsRepository.disconnect()
-            bmsRepository.connect(v)
+            // The common connection page owns the dial, failure, immediate retry and cancellation.
+            if (onSwitchRequested != null) onSwitchRequested.invoke(v.id)
+            else if (bmsRepository.connect(v).isFailure) onDisconnectRequested()
         }
     }
 

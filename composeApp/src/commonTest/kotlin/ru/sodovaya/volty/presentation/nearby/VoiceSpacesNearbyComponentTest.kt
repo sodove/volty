@@ -125,10 +125,10 @@ class VoiceSpacesNearbyComponentTest {
         f.transport.recovery={release.await();SocialResult.Success(Unit)}
         try {
             runCurrent();f.component.requestRecovery();runCurrent()
-            assertEquals(NearbyShellError.INVALID_FORM,f.component.state.value.error)
+            assertEquals(NearbyShellError.INVALID_RECOVERY_EMAIL,f.component.state.value.error)
             assertTrue(f.transport.issued.isEmpty())
             f.component.setEmail("Rider");f.component.requestRecovery();runCurrent()
-            assertEquals(NearbyShellError.INVALID_FORM,f.component.state.value.error)
+            assertEquals(NearbyShellError.INVALID_RECOVERY_EMAIL,f.component.state.value.error)
             assertTrue(f.transport.issued.isEmpty())
             f.component.setEmail("  rider@example.test  ");f.component.requestRecovery();f.component.requestRecovery();runCurrent()
             assertEquals(listOf("recovery:rider@example.test"),f.transport.issued)
@@ -150,6 +150,18 @@ class VoiceSpacesNearbyComponentTest {
             assertFalse(f.component.state.value.auth.recoveryRequested)
             assertEquals(NearbyShellError.UNAVAILABLE,f.component.state.value.error)
             assertFalse(f.component.state.value.busy)
+        } finally {f.close();runCurrent()}
+    }
+    @Test fun recovery_email_error_clears_on_edit_and_login_keeps_its_own_validation()=runTest {
+        val f=Fixture(this)
+        try {
+            runCurrent();f.component.requestRecovery();runCurrent()
+            assertEquals(NearbyShellError.INVALID_RECOVERY_EMAIL,f.component.state.value.error)
+            f.component.setEmail("rider@example.test");runCurrent()
+            assertNull(f.component.state.value.error)
+            f.component.submitAuth();runCurrent()
+            assertEquals(NearbyShellError.INVALID_FORM,f.component.state.value.error)
+            assertTrue(f.transport.issued.isEmpty())
         } finally {f.close();runCurrent()}
     }
     @Test fun late_recovery_reply_cannot_publish_into_a_new_logged_out_form()=runTest {

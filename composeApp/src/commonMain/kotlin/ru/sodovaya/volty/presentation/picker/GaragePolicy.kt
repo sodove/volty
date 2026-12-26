@@ -8,6 +8,8 @@ import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.presentation.history.HistoryTotal
 import ru.sodovaya.volty.presentation.history.HistoryTotalKind
 import ru.sodovaya.volty.presentation.vehicle.VehicleGlance
+import ru.sodovaya.volty.presentation.vehicle.VehicleBatterySnapshot
+import ru.sodovaya.volty.presentation.vehicle.newestBattery
 import ru.sodovaya.volty.presentation.vehicle.VehicleReading
 
 data class GarageLayout(val hero: Vehicle?, val others: List<Vehicle>)
@@ -68,13 +70,18 @@ internal data class GarageSummary(val atMillis: Long, val metrics: List<GarageMe
 private val garageBatteryPriority = listOf("soc_percent", "battery_temperature_c", "voltage_v", "cell_delta_mv")
 
 /** Never mix the time of a battery sample with totals from the ride. */
-internal fun VehicleGlance.garageSummary(): GarageSummary {
-    if (battery != null) {
-        val readings = garageBatteryPriority.mapNotNull { id ->
-            battery.readings.firstOrNull { it.metricId == id && it.value.isFinite() }
-        }
-        if (readings.isNotEmpty()) return GarageSummary(battery.atEpochMillis, readings.take(2).map { GarageMetric.Battery(it) })
+internal fun garageBattery(glance: VehicleGlance?, connected: List<VehicleBatterySnapshot>): VehicleBatterySnapshot? =
+    newestBattery(listOfNotNull(glance?.battery), connected).maxByOrNull { it.atEpochMillis }
+
+internal fun VehicleBatterySnapshot.garageReadings(): GarageSummary? {
+    val readings = garageBatteryPriority.mapNotNull { id ->
+        this.readings.firstOrNull { it.metricId == id && it.value.isFinite() }
     }
+    return readings.takeIf { it.isNotEmpty() }?.let { GarageSummary(atEpochMillis, it.take(2).map(GarageMetric::Battery)) }
+}
+
+internal fun VehicleGlance.garageSummary(): GarageSummary {
+    battery?.garageReadings()?.let { return it }
     val totals = listOfNotNull(total(HistoryTotalKind.DISTANCE_KM), total(HistoryTotalKind.WH_PER_KM))
     return GarageSummary(ride.started.epochMillis, totals.filter { it.value.isFinite() }.map { GarageMetric.Ride(it) })
 }

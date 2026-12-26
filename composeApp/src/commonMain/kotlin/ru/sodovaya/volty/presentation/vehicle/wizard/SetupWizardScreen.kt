@@ -143,7 +143,7 @@ private fun SetupModeScreen(component: SetupWizardComponent.ModeStage) {
         footer = {}
     ) {
         Text(
-            stringResource(Res.string.wizard_mode_title),
+            stringResource(Res.string.ux_wizard_mode_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(vertical = 8.dp)
@@ -200,10 +200,13 @@ private fun ControllerScreen(component: SetupWizardComponent.ControllerStage) {
         progress = 1,
         onBack = component::onBack,
         footer = {
-            TextButton(onClick = component::onNoController) {
-                Text(stringResource(Res.string.wizard_no_controller))
+            if (hasController) {
+                Button(onClick = component::onNext) { Text(stringResource(Res.string.wizard_next)) }
+            } else {
+                TextButton(onClick = component::onNoController) {
+                    Text(stringResource(Res.string.ux_wizard_without_controller))
+                }
             }
-            Button(onClick = component::onNext) { Text(stringResource(Res.string.wizard_next)) }
         }
     ) {
         if (!hasController) {
@@ -211,10 +214,10 @@ private fun ControllerScreen(component: SetupWizardComponent.ControllerStage) {
             ScannedDeviceList(
                 rows = component.scanRows,
                 addedAddresses = emptySet(),
-                scanning = state.scanning,
+                onRetry = component::onRetryScan,
                 onAdd = component::onAddScannedDevice
             )
-            Hint(stringResource(Res.string.wizard_scan_hint))
+            if (component.scanRows.isNotEmpty()) Hint(stringResource(Res.string.wizard_scan_hint))
         } else {
             Hint(stringResource(Res.string.wizard_controller_setup_hint))
             EditableControllerCards(state, component)
@@ -223,7 +226,7 @@ private fun ControllerScreen(component: SetupWizardComponent.ControllerStage) {
                 ScannedDeviceList(
                     rows = component.scanRows,
                     addedAddresses = state.draft.controllers.map { it.address }.toSet(),
-                    scanning = state.scanning,
+                    onRetry = component::onRetryScan,
                     onAdd = component::onAddScannedDevice
                 )
             } else {
@@ -258,10 +261,15 @@ private fun BatteryScreen(component: SetupWizardComponent.BatteryStage) {
         progress = 2,
         onBack = component::onBack,
         footer = {
-            TextButton(onClick = component::onNoBattery) {
-                Text(stringResource(Res.string.wizard_no_battery))
+            if (state.canChooseNoBattery) {
+                TextButton(onClick = component::onNoBattery) {
+                    Text(stringResource(Res.string.wizard_no_battery))
+                }
             }
-            Button(onClick = component::onNext) { Text(stringResource(Res.string.wizard_next)) }
+            Button(onClick = component::onNext, enabled = state.draft.sourceCount > 0 &&
+                (exit?.needsSearch != true || state.draft.packs.isNotEmpty())) {
+                Text(stringResource(Res.string.wizard_next))
+            }
         }
     ) {
         Text(
@@ -295,12 +303,12 @@ private fun BatteryScreen(component: SetupWizardComponent.BatteryStage) {
             // Nothing is searched for until an exit that needs a second device is chosen.
             null -> Unit
             BatteryExit.FROM_CONTROLLER -> Hint(stringResource(Res.string.wizard_battery_from_controller_hint))
-            BatteryExit.OWN_BMS, BatteryExit.DEVICE_IS_BOTH -> {
+            BatteryExit.OWN_BMS, BatteryExit.DEVICE_IS_BOTH -> if (!state.showAllDevices) {
                 ScanHeading(state.scannedDevices.size, state.scanning)
                 ScannedDeviceList(
                     rows = component.scanRows,
                     addedAddresses = state.draft.packs.map { it.address }.toSet(),
-                    scanning = state.scanning,
+                    onRetry = component::onRetryScan,
                     onAdd = { device, add ->
                         when (add) {
                             ScannedAdd.CONTROLLER -> component.onAddScannedDevice(device, add)
@@ -317,7 +325,7 @@ private fun BatteryScreen(component: SetupWizardComponent.BatteryStage) {
                 rows = component.scanRows,
                 addedAddresses = (state.draft.packs.map { it.address } +
                     state.draft.controllers.map { it.address }).toSet(),
-                scanning = state.scanning,
+                onRetry = component::onRetryScan,
                 onAdd = component::onAddScannedDevice
             )
         } else {
@@ -615,13 +623,14 @@ private fun ScanHeading(count: Int, scanning: Boolean) {
 private fun ScannedDeviceList(
     rows: List<SetupWizardComponent.ScanRow>,
     addedAddresses: Set<String>,
-    scanning: Boolean,
+    onRetry: () -> Unit,
     onAdd: (DiscoveredDevice, ScannedAdd) -> Unit
 ) {
     var showUnnamed by rememberSaveable { mutableStateOf(false) }
     if (rows.isEmpty()) {
         // An empty list is an answer, not a blank: say what it means and what to do.
-        Hint(stringResource(Res.string.wizard_scan_empty))
+        Hint(stringResource(Res.string.ux_wizard_scan_empty))
+        TextButton(onClick = onRetry) { Text(stringResource(Res.string.ux_wizard_scan_retry)) }
         return
     }
     // Scanning is a live stream: every advertisement can add a row or update

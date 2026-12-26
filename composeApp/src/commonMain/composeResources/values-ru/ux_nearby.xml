@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nearby_recovery_email_invalid">Введите корректную почту для восстановления пароля.</string>
+    <string name="nearby_password_show">Показать пароль</string>
+    <string name="nearby_password_hide">Скрыть пароль</string>
+    <string name="nearby_microphone_settings">Открыть настройки приложения</string>
+    <string name="nearby_microphone_settings_failed">Не удалось открыть настройки приложения.</string>
+</resources>

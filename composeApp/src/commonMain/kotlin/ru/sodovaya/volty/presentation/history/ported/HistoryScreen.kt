@@ -317,7 +317,7 @@ fun HistoryScreen(owner: HistoryComponent, cursorMaxAgeMillis: (HistorySeriesKey
             if (state.destination == HistoryDestination.CHARTS)
                 HistoryChartsScreen(owner, state, cursorMaxAgeMillis,
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
-                    applySystemInsets = false)
+                    applySystemInsets = false, onOpenList = { listOpen = true })
         }
     }
     if (listOpen && content.phase != HistoryScreenPhase.CATALOG) ModalBottomSheet(onDismissRequest = { listOpen = false },

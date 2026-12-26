@@ -39,6 +39,55 @@ import kotlin.time.Instant
  */
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalTime::class)
 class KableBmsRepositoryDisconnectLinkTest {
+    private fun TestScope.captureDrops(repo: KableBmsRepository): List<String> {
+        val drops = mutableListOf<String>()
+        val notifier = object : ru.sodovaya.volty.notification.Notifier {
+            override fun showLive(summary: ru.sodovaya.volty.notification.LiveSummary) {}
+            override fun cancelLive() {}
+            override fun showAlert(message: ru.sodovaya.volty.domain.usecase.AlertMessage,
+                severity: ru.sodovaya.volty.domain.usecase.AlertSeverity, alertId: Int) {
+                if (message.kind == ru.sodovaya.volty.domain.usecase.AlertKind.DISCONNECT) drops += message.vehicleName
+            }
+        }
+        ru.sodovaya.volty.domain.usecase.AlertEngine(repo, notifier, ru.sodovaya.volty.domain.alert.CalibrationMute())
+            .start(backgroundScope)
+        runCurrent()
+        return drops
+    }
+
+    @Test
+    fun unexpectedLossNotifiesOncePerOnlineLinkEvenWithASurvivingSibling() = repoTest { repo ->
+        val v = twoLinkVehicle()
+        val drops = captureDrops(repo)
+        repo.installLinksForTest(v, v.primaryAddress, v.packs.first().bmsType)
+        repo.markLinkOnlineForTest(ADDR_A)
+        repo.markLinkOnlineForTest(ADDR_B)
+        repo.simulateLinkDropForTest(ADDR_B, "radio")
+        repo.simulateLinkDropForTest(ADDR_B, "watchdog")
+        runCurrent()
+        assertEquals(listOf("Rig · Aux"), drops)
+        repo.simulateLinkDropForTest(ADDR_A, "radio")
+        runCurrent()
+        assertEquals(listOf("Rig · Aux", "Rig · Main"), drops)
+    }
+
+    @Test
+    fun disabledLossAndManualStopsAndInitialFailureAreSilent() = repoTest { repo ->
+        val v = twoLinkVehicle()
+        val drops = captureDrops(repo)
+        repo.installLinksForTest(v, v.primaryAddress, v.packs.first().bmsType)
+        repo.markLinkFailedForTest(ADDR_A, "not found")
+        repo.markLinkOnlineForTest(ADDR_B)
+        repo.disconnectLink(ADDR_B)
+        repo.disconnect()
+        runCurrent()
+        val muted = v.copy(alertConfig = v.alertConfig.copy(disconnectNotify = false))
+        repo.installLinksForTest(muted, v.primaryAddress, v.packs.first().bmsType)
+        repo.markLinkOnlineForTest(ADDR_A)
+        repo.simulateLinkDropForTest(ADDR_A, "radio")
+        runCurrent()
+        assertTrue(drops.isEmpty())
+    }
 
     private class StubVehicleRepository : VehicleRepository {
         override val vehicles: Flow<List<Vehicle>> = flowOf(emptyList())

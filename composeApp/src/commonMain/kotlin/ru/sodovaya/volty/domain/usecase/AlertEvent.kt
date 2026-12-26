@@ -56,6 +56,10 @@ data class AlertMessage(
     val details: List<String> = emptyList()
 )
 
+fun interface AlertJournal {
+    fun record(vehicle: ru.sodovaya.volty.domain.model.Vehicle, message: AlertMessage, atMillis: Long)
+}
+
 // `AlertEvent`, a data class carrying (kind, severity, title, text, vehicleId),
 // lived here and was constructed and consumed by nothing in the whole source
 // tree: AlertEngine builds its title/text inline and hands them straight to

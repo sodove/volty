@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,15 +48,12 @@ class DefaultAutoConnectComponent(
 ) : AutoConnectComponent, ComponentContext by componentContext {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private val _state = MutableStateFlow(AutoConnectComponent.State())
+    private val _state = MutableStateFlow(AutoConnectComponent.State(phase = if (startImmediately)
+        AutoConnectComponent.Phase.Connecting else AutoConnectComponent.Phase.Counting))
     override val state: StateFlow<AutoConnectComponent.State> = _state.asStateFlow()
 
     private var countdownJob: Job? = null
     private var connectJob: Job? = null
-
-    /** Countdown from prefs; [onRetry] restarts from this, not the decayed
-     *  state value (which has already ticked down to 0). */
-    private var configuredCountdownSec: Int = 3
 
     init {
         lifecycle.doOnDestroy { scope.coroutineContext[Job]?.cancel() }
@@ -68,7 +67,6 @@ class DefaultAutoConnectComponent(
             return
         }
         val countdown = appPrefs.autoConnectCountdownSec.first()
-        configuredCountdownSec = countdown
         _state.update { it.copy(vehicle = vehicle, countdownSec = countdown) }
         if (startImmediately) performConnect() else startCountdown(countdown)
     }
@@ -90,7 +88,9 @@ class DefaultAutoConnectComponent(
         connectJob?.cancel()
         connectJob = scope.launch {
             _state.update { it.copy(phase = AutoConnectComponent.Phase.Connecting) }
-            val result = bmsRepository.connect(vehicle)
+            val result = try { bmsRepository.connect(vehicle) }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (error: Exception) { Result.failure(error) }
             if (result.isSuccess) {
                 _state.update { it.copy(phase = AutoConnectComponent.Phase.Connected) }
                 onConnected()
@@ -113,12 +113,16 @@ class DefaultAutoConnectComponent(
 
     override fun onCancel() {
         countdownJob?.cancel()
-        connectJob?.cancel()
-        onCancelled()
+        val attempt = connectJob
+        scope.launch {
+            attempt?.cancelAndJoin()
+            if (attempt != null && bmsRepository.activeVehicle.value?.id == vehicleId) bmsRepository.disconnect()
+            onCancelled()
+        }
     }
 
     override fun onRetry() {
-        _state.update { it.copy(phase = AutoConnectComponent.Phase.Counting, failure = null) }
-        startCountdown(configuredCountdownSec.coerceAtLeast(1))
+        _state.update { it.copy(failure = null) }
+        if (state.value.vehicle == null) scope.launch { loadVehicleAndStart() } else onConnectNow()
     }
 }

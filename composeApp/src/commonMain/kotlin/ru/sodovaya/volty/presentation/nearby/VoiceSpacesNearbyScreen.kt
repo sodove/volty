@@ -8,7 +8,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -16,14 +19,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
@@ -190,62 +199,77 @@ private fun NearbyAuthForm(state: VoiceSpacesNearbyState,component: DefaultVoice
     val enabled=!state.busy && state.session!=SocialSession.Authenticating
     // Keep the IME's selection/composition synchronously. The component's combined
     // StateFlow is an asynchronous text echo, not the editor's source of truth.
-    // Form-scoped state also survives lazy-item disposal and login/register changes;
-    // leaving authentication discards it, including the password.
+    // Form-scoped state survives login/register changes; leaving authentication discards it.
     var email by remember(component) {mutableStateOf(TextFieldValue(state.auth.email,TextRange(state.auth.email.length)))}
     var password by remember(component) {mutableStateOf(TextFieldValue(state.auth.password,TextRange(state.auth.password.length)))}
     var displayName by remember(component) {mutableStateOf(TextFieldValue(state.auth.displayName,TextRange(state.auth.displayName.length)))}
-    LazyColumn(modifier.fillMaxWidth().imePadding().navigationBarsPadding(), contentPadding = PaddingValues(16.dp),
+    var passwordVisible by remember(component, state.auth.mode) { mutableStateOf(false) }
+    val passwordFocus = remember { FocusRequester() }
+    val nameFocus = remember { FocusRequester() }
+    // Keep every field composed so keyboard focus can advance even on a short screen.
+    Column(modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+        .verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Box(Modifier.widthIn(max = 520.dp)) { NearbyWelcome() } }
-        item {
-            SectionTabs(
+        Box(Modifier.widthIn(max = 520.dp)) { NearbyWelcome() }
+        SectionTabs(
                 left = stringResource(Res.string.nearby_login_tab),
                 right = stringResource(Res.string.nearby_register),
                 rightSelected = state.auth.mode == NearbyAuthMode.REGISTER,
                 onLeft = { component.setAuthMode(NearbyAuthMode.LOGIN) },
                 onRight = { component.setAuthMode(NearbyAuthMode.REGISTER) },
                 modifier = Modifier.widthIn(max = 520.dp), enabled = enabled
-            )
-        }
-        item(key="email") {OutlinedTextField(email,{value -> if(enabled && value.text.length<=254) {
+        )
+        OutlinedTextField(email,{value -> if(enabled && value.text.length<=254) {
             val changed=value.text!=email.text; email=value; if(changed) component.setEmail(value.text)
         }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
             label={Text(stringResource(Res.string.nearby_auth_email))},placeholder={Text("name@example.com")},
             supportingText=if (state.auth.mode == NearbyAuthMode.LOGIN) {
                 { Text(stringResource(Res.string.nearby_auth_email_hint)) }
             } else null,
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),singleLine=true,enabled=enabled)}
-        item(key="password") {OutlinedTextField(password,{value -> if(enabled && value.text.length<=128) {
+            isError=state.error==NearbyShellError.INVALID_RECOVERY_EMAIL,
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email, imeAction=ImeAction.Next),
+            keyboardActions=KeyboardActions(onNext={ passwordFocus.requestFocus() }),singleLine=true,enabled=enabled)
+        OutlinedTextField(password,{value -> if(enabled && value.text.length<=128) {
             val changed=value.text!=password.text; password=value; if(changed) component.setPassword(value.text)
-        }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
-            label={Text(stringResource(Res.string.nearby_password))},visualTransformation=PasswordVisualTransformation(),
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=enabled)}
+        }},Modifier.widthIn(max=520.dp).fillMaxWidth().focusRequester(passwordFocus), shape=RoundedCornerShape(16.dp),
+            label={Text(stringResource(Res.string.nearby_password))},
+            visualTransformation=if(passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon={IconButton(onClick={passwordVisible = !passwordVisible}, enabled=enabled) {
+                Icon(if(passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription=stringResource(if(passwordVisible) Res.string.nearby_password_hide else Res.string.nearby_password_show))
+            }},
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,
+                imeAction=if(state.auth.mode==NearbyAuthMode.REGISTER) ImeAction.Next else ImeAction.Done),
+            keyboardActions=if(state.auth.mode==NearbyAuthMode.REGISTER)
+                KeyboardActions(onNext={ nameFocus.requestFocus() }) else KeyboardActions(),
+            singleLine=true,enabled=enabled)
         if(state.auth.mode==NearbyAuthMode.REGISTER) {
-            item {Text(stringResource(Res.string.nearby_password_hint))}
-            item(key="displayName") {OutlinedTextField(displayName,{value -> if(enabled && value.text.length<=80) {
+            Text(stringResource(Res.string.nearby_password_hint))
+            OutlinedTextField(displayName,{value -> if(enabled && value.text.length<=80) {
                 val changed=value.text!=displayName.text; displayName=value; if(changed) component.setDisplayName(value.text)
-            }},Modifier.widthIn(max=520.dp).fillMaxWidth(), shape=RoundedCornerShape(16.dp),
-                label={Text(stringResource(Res.string.nearby_name))},singleLine=true,enabled=enabled)}
+            }},Modifier.widthIn(max=520.dp).fillMaxWidth().focusRequester(nameFocus), shape=RoundedCornerShape(16.dp),
+                label={Text(stringResource(Res.string.nearby_name))},
+                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),singleLine=true,enabled=enabled)
         }
-        state.error?.let {error ->item {Text(stringResource(when {
+        state.error?.let {error ->Text(stringResource(when {
             error==NearbyShellError.INVALID_FORM && state.auth.mode==NearbyAuthMode.LOGIN -> Res.string.nearby_auth_login_invalid
             error==NearbyShellError.CONFLICT && state.auth.mode==NearbyAuthMode.REGISTER -> Res.string.nearby_auth_email_taken
             else -> error.shellMessage()
-        }),color=MaterialTheme.colorScheme.error)}}
-        item {Button(onClick=component::submitAuth,enabled=enabled,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)) {
+        }),color=MaterialTheme.colorScheme.error)}
+        Button(onClick=component::submitAuth,enabled=enabled,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)) {
             Text(stringResource(if(state.auth.mode==NearbyAuthMode.LOGIN) Res.string.nearby_login else Res.string.nearby_register))
-        }}
-        item {TextButton(onClick=component::requestRecovery,enabled=enabled) {
+        }
+        if(state.auth.mode==NearbyAuthMode.LOGIN) TextButton(onClick=component::requestRecovery,enabled=enabled) {
             Text(stringResource(Res.string.nearby_recovery))
-        }}
-        if(state.auth.recoveryRequested) item {Text(stringResource(Res.string.nearby_shell_recovery_requested))}
-        if(state.session==SocialSession.Authenticating) item {LinearProgressIndicator(Modifier.fillMaxWidth())}
+        }
+        if(state.auth.recoveryRequested) Text(stringResource(Res.string.nearby_shell_recovery_requested))
+        if(state.session==SocialSession.Authenticating) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
 internal fun NearbyShellError.shellMessage(): StringResource = when(this) {
     NearbyShellError.INVALID_FORM -> Res.string.nearby_shell_invalid_form
+    NearbyShellError.INVALID_RECOVERY_EMAIL -> Res.string.nearby_recovery_email_invalid
     NearbyShellError.INVALID_CREDENTIALS -> Res.string.nearby_auth_invalid_credentials
     NearbyShellError.UNAUTHORIZED -> Res.string.nearby_servers_auth_required
     NearbyShellError.FORBIDDEN -> Res.string.nearby_servers_access_denied

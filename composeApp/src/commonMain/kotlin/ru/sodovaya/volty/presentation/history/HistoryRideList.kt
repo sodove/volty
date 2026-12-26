@@ -6,7 +6,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,6 +55,17 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
     selection: Set<HistoryFavoriteSource>? = null, onToggleSelection: (HistoryRide) -> Unit = {},
     onStartSelection: ((HistoryRide) -> Unit)? = null) {
     val zone = TimeZone.currentSystemDefault()
+    var query by remember { mutableStateOf("") }
+    val visibleRides = remember(state.rides, query, vehicleNames, zone) {
+        state.rides.filter { historyRideMatches(it, query, vehicleNames, zone) }
+    }
+    var previousQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (previousQuery != query) {
+            listState.scrollToItem(0)
+            previousQuery = query
+        }
+    }
     val latestVisible by rememberUpdatedState(onVisibleChanged)
     val latestImages by rememberUpdatedState(onVisibleImagesChanged)
     val density = LocalDensity.current.density
@@ -67,13 +80,13 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
                 dark,if (id == selectedRideId) primary else tertiary,data.segments,mapPalette = mapPalette)
         }.toMap()
     }
-    val rideKeys = remember(state.rides) { state.rides.associateBy { "ride:${it.id}" } }
+    val rideKeys = remember(visibleRides) { visibleRides.associateBy { "ride:${it.id}" } }
     LaunchedEffect(listState, rideKeys) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }.distinctUntilChanged().collect { keys ->
             latestVisible(keys.mapNotNull { rideKeys[it]?.id }.take(20))
         }
     }
-    LaunchedEffect(listState,renderKeys) {
+    LaunchedEffect(listState, rideKeys, renderKeys) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }.distinctUntilChanged().collect { keys ->
             latestImages(keys.mapNotNull { rideKeys[it]?.id?.let(renderKeys::get) }.take(20))
         }
@@ -85,19 +98,36 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
         }
     }
     Column(modifier) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f),
+            label = { Text(stringResource(Res.string.history_ux_search)) }, singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotEmpty()) ({
+                IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Default.Close, stringResource(Res.string.history_ux_clear_search))
+                }
+            }) else null,
+        )
+        if (selection == null) refresh()
+    }
     LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.rides.isEmpty() && selection == null) item("refresh") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { refresh() }
-        }
         if (state.refreshing) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.loaded && state.rides.isEmpty() && state.error == null) item("empty") {
             Text(stringResource(Res.string.history_empty), Modifier.padding(16.dp))
         }
-        itemsIndexed(state.rides, key = { _, ride -> "ride:${ride.id}" }) { index, ride ->
+        if (state.loaded && state.rides.isNotEmpty() && visibleRides.isEmpty()) item("no-matches") {
+            Text(stringResource(Res.string.history_ux_no_matches), Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        itemsIndexed(visibleRides, key = { _, ride -> "ride:${ride.id}" }) { index, ride ->
             val selectable = canRequestRideDeletion(ride)
             val checked = selection?.contains(ride.favoriteSource())?.takeIf { selectable }
             val start = remember(ride.started.epochMillis, zone) { ride.localStart(zone) }
-            val previous = state.rides.getOrNull(index - 1)
+            val previous = visibleRides.getOrNull(index - 1)
             val groupStart = previous == null || previous.vehicleId != ride.vehicleId ||
                 previous.localStart(zone)?.date != start?.date
             val date = start?.date?.toString() ?: stringResource(Res.string.history_date_unknown)
@@ -121,10 +151,6 @@ fun HistoryRideList(state: HistoryCatalogState, selectedRideId: String?, onOpen:
             if (groupStart) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("$date  ·  $vehicle", Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 10.dp),
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Keep the first group at the same offset when entering or leaving selection.
-                if (index == 0) Box(Modifier.size(48.dp)) {
-                    if (selection == null) refresh()
-                }
             }
             HistoryRideCard(HistoryRideCardText(listOfNotNull(time ?: date, duration).joinToString("  ·  "),
                 status, null,

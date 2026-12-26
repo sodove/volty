@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_starting">Запуск…</string>
+    <string name="live_disconnected">Нет подключения</string>
+    <string name="live_silence">Заглушить</string>
+    <string name="live_silenced">Заглушено</string>
+    <string name="live_disconnect">Отключить</string>
+    <string name="live_alarm_silenced_note">сигнал заглушён</string>
+    <string name="live_eta_unknown">До заряда —</string>
+    <string name="live_eta_under_minute">До заряда ≈ &lt;1 мин</string>
+    <string name="live_eta_minutes">До заряда ≈ %1$d мин</string>
+    <string name="live_eta_hours_minutes">До заряда ≈ %1$d ч %2$d мин</string>
+</resources>

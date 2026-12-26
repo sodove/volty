@@ -64,6 +64,8 @@ import ru.sodovaya.volty.presentation.root.nearby.NearbySharingController
 import ru.sodovaya.volty.diagnostics.LogExporter
 import ru.sodovaya.volty.notification.AlarmPreview
 import ru.sodovaya.volty.notification.AndroidNotifier
+import ru.sodovaya.volty.domain.model.isGuest
+import ru.sodovaya.volty.domain.model.isDemo
 import ru.sodovaya.volty.notification.AudibleAlarmHolder
 import ru.sodovaya.volty.notification.HolderAlarmPreview
 import ru.sodovaya.volty.notification.Notifier
@@ -582,6 +584,17 @@ val androidModule = module {
         }
     }
     single { PermissionsChecker(androidContext()) }
+    single<ru.sodovaya.volty.domain.usecase.AlertJournal> {
+        val memory = get<ru.sodovaya.volty.data.prefs.VehicleMemoryStore>()
+        val units = get<AppPrefs>().unitSystem
+        val strings = ru.sodovaya.volty.notification.AndroidAlertStrings(androidContext())
+        ru.sodovaya.volty.domain.usecase.AlertJournal { vehicle, message, at ->
+            if (!vehicle.isGuest && !vehicle.isDemo) {
+                val words = ru.sodovaya.volty.notification.AlertNotificationFormatter.format(message, units.value, strings)
+                memory.record(ru.sodovaya.volty.data.prefs.StoredAlert(vehicle.id, at, words.title, words.text))
+            }
+        }
+    }
     single<Notifier> { AndroidNotifier(androidContext(), get<AppPrefs>().unitSystem.let { flow -> { flow.value } }) }
     // A single: one speaker, so exactly one owner. Task 8's service drives it and
     // Task 9's settings screen previews through it; two instances would fight.

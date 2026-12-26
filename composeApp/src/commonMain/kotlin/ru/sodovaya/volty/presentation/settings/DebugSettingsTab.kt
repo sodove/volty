@@ -2,6 +2,8 @@ package ru.sodovaya.volty.presentation.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +79,7 @@ import volty.composeapp.generated.resources.debug_voice_diagnostics
 import org.koin.compose.koinInject
 import ru.sodovaya.volty.diagnostics.VoiceDiagnosticLauncher
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DebugSettingsTab(
     state: SettingsComponent.State,
@@ -106,7 +109,11 @@ fun DebugSettingsTab(
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TextButton(onClick = onStart, enabled = !state.diagnostics.isCapturing) { Text(stringResource(Res.string.debug_start_capture)) }
                 TextButton(onClick = onStop, enabled = state.diagnostics.isCapturing) { Text(stringResource(Res.string.debug_stop_capture)) }
                 TextButton(onClick = onClear) { Text(stringResource(Res.string.debug_clear)) }

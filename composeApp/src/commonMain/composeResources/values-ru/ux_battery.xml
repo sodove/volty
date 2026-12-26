@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="battery_cell_voltage">%1$dS · %2$s В/ячейку</string>
+    <string name="battery_voltage_value">%1$s В</string>
+    <string name="battery_power_value">%1$s Вт</string>
+    <string name="battery_current_value">%1$s А</string>
+    <string name="battery_temperature_value">%1$s °C</string>
+    <string name="battery_charge_current">Ток заряда</string>
+    <string name="battery_discharge_current">Ток разряда</string>
+    <string name="battery_charging">Заряд</string>
+    <string name="battery_discharging">Разряд</string>
+    <string name="battery_range_min">Мин.</string>
+    <string name="battery_range_peak">Пик</string>
+    <string name="battery_peak_charge">Пик заряда</string>
+    <string name="battery_peak_discharge">Пик разряда</string>
+    <string name="battery_average_cell">Среднее %1$s В</string>
+    <string name="battery_cell_delta">Δ %1$d мВ</string>
+    <string name="battery_cell_number">%1$s · №%2$d</string>
+    <string name="battery_sensor_value">%1$d · %2$s°</string>
+    <string name="battery_eta_hours_minutes">%1$d ч %2$d мин</string>
+    <string name="battery_eta_minutes">%1$d мин</string>
+    <string name="battery_eta_no_battery">Батарея отключена</string>
+    <string name="battery_eta_no_capacity">Нет данных о ёмкости</string>
+    <string name="battery_eta_no_power">Нет средней мощности</string>
+    <string name="battery_eta_no_voltage">Нет данных о напряжении</string>
+    <string name="battery_eta_at_target">Цель достигнута</string>
+    <string name="battery_partial">Показаны только подключённые батареи</string>
+    <string name="battery_eta_no_soc">Нет данных об уровне заряда</string>
+</resources>

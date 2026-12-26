@@ -102,6 +102,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import ru.sodovaya.volty.domain.repository.LinkLoss
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -188,6 +190,7 @@ class KableBmsRepository private constructor(
      */
     private val pwmStore: VehiclePwmStore? = null,
     private val begodeCurrentStore: BegodeCurrentStore? = null,
+    private val vehicleMemory: ru.sodovaya.volty.data.prefs.VehicleMemoryStore? = null,
 ) : BmsRepository, CanDiscovery, ControllerConfigSource, LearnedCellCountSource, BleDiagnosticsRepository {
 
     private val diagnosticBuffer = BleDiagnosticBuffer()
@@ -370,10 +373,11 @@ class KableBmsRepository private constructor(
         energyStore: VehicleEnergyStore? = null,
         pwmStore: VehiclePwmStore? = null,
         begodeCurrentStore: BegodeCurrentStore? = null,
+        vehicleMemory: ru.sodovaya.volty.data.prefs.VehicleMemoryStore? = null,
     ) : this(vehicleRepository, { serviceController.start() }, { serviceController.stop() },
         Dispatchers.Default, rideHistoryRepository, bleAdapterStateProvider,
         historyStartup = { historyRuntime.prepare().ingress }, historyShutdown = historyRuntime::close,
-        energyStore = energyStore, pwmStore = pwmStore, begodeCurrentStore = begodeCurrentStore)
+        energyStore = energyStore, pwmStore = pwmStore, begodeCurrentStore = begodeCurrentStore, vehicleMemory = vehicleMemory)
 
     internal companion object {
         /**
@@ -625,6 +629,10 @@ class KableBmsRepository private constructor(
     private val _activeVehicle = MutableStateFlow<Vehicle?>(null)
     override val activeVehicle: StateFlow<Vehicle?> = _activeVehicle.asStateFlow()
 
+    // Rare edges have one consumer (AlertEngine). Keep them across collector startup,
+    // including a drop during the app's first connection.
+    private val losses = Channel<LinkLoss>(Channel.UNLIMITED)
+    override val linkLosses: Flow<LinkLoss> = losses.receiveAsFlow()
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
@@ -1163,17 +1171,9 @@ class KableBmsRepository private constructor(
     }
 
     override suspend fun connect(vehicle: Vehicle): Result<Unit> {
-        // If a caller hands a transient guest Vehicle back to connect(), route
-        // it through the guest path so it stays unpersisted and the touch /
-        // saved-vehicle observers leave it alone.
-        // bmsTypeOrNull, not the `packs.first()` shim, which would THROW on a
-        // zero-pack vehicle. connectGuest() needs a pack template, and every
-        // guest [buildGuestVehicle] can produce has exactly one pack, so this
-        // is the same call as before for every guest that can exist. A
-        // pack-less guest is an impossible state rather than a supported one:
-        // fail loudly here instead of falling through to doConnect and
-        // silently skipping connectGuest's setup.
-        if (vehicle.isGuest) {
+        // Retraction: guests used to be exclusively BMS-shaped. Controller guests must
+        // keep their full topology, including a Begode's battery on the same address.
+        if (vehicle.isGuest && vehicle.controllers.isEmpty()) {
             val guestPackType = vehicle.bmsTypeOrNull
                 ?: error(
                     "guest vehicle ${vehicle.id} has zero packs — connectGuest() " +
@@ -1703,6 +1703,7 @@ class KableBmsRepository private constructor(
                 if (!ownsActivePipeline(orchestrator)) return@onVehicleData
                 beforeVehicleDataPublishForTest?.invoke()
                 _activeVehicleData.value = vd
+                if (vehicle != null) vehicleMemory?.observe(vehicle, vd)
                 // The motion aggregate rides the same snapshot; publish it on
                 // the motion StateFlow beside the vehicle-level one.
                 _activeMotion.value = vd.motion
@@ -2772,6 +2773,20 @@ class KableBmsRepository private constructor(
     ): Boolean {
         val becameConnected = synchronized(linkStateLock) {
             if (!scope.isActive || recordingShutdownRequested) return@synchronized false
+            // Only a live, installed link entering reconnect has actually dropped. Intentional
+            // removals, failed initial dials and subsequent attempts never cross this edge.
+            if (link.status == LinkStatus.ONLINE && status == LinkStatus.RECONNECTING &&
+                !userInitiatedDisconnect && links.any { it === link }
+            ) {
+                val vehicle = _activeVehicle.value?.takeIf { it.id == link.vehicle?.id } ?: link.vehicle
+                if (vehicle != null) {
+                    val address = link.spec.address
+                    val label = if (links.size == 1) null else
+                        vehicle.controllers.firstOrNull { it.address == address }?.label
+                            ?: vehicle.packs.firstOrNull { it.bmsAddress == address }?.label
+                    losses.trySend(LinkLoss(vehicle, label))
+                }
+            }
             link.status = status
             link.reconnectAttempt = attempt
             if (reason != null) link.lastReason = reason

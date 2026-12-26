@@ -36,7 +36,13 @@ data class DiscoveredDevice(
     val knownVehicle: Vehicle? = null
 )
 
+/** A previously online physical link went down. A sibling may still be online. */
+data class LinkLoss(val vehicle: Vehicle, val deviceLabel: String?)
+
 interface BmsRepository {
+    /** Discrete losses cannot be reconstructed from the conflated vehicle connection state. */
+    val linkLosses: Flow<LinkLoss> get() = kotlinx.coroutines.flow.emptyFlow()
+
     /**
      * Per-pack view of the active vehicle plus the derived aggregate.
      * [activeData] is the aggregate of this — kept as a separate property so

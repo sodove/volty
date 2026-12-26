@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_wizard_mode_title">How would you like to connect?</string>
+    <string name="ux_wizard_without_controller">Continue without a controller</string>
+    <string name="ux_wizard_scan_empty">No matching devices yet. Turn the device on and bring the phone closer.</string>
+    <string name="ux_wizard_scan_retry">Search again</string>
+</resources>

@@ -210,6 +210,26 @@ class HistoryComponentTest {
             assertEquals(HistoryDestination.CATALOG, c.state.value.destination, "the list the rider went back to stays")
         } finally { c.close() }
     }
+    @Test fun journalOpensTheEventOnChartsOnceAndSecondaryRideReturnsToCatalog() = runTest {
+        var left = 0
+        val component = DefaultHistoryComponent(DefaultComponentContext(LifecycleRegistry(Lifecycle.State.RESUMED)),
+            backgroundScope, Repo(), { HistoryTick(6000, 5010, 1) }, { left++ }, initialRideId = "b", initialTime = 2500)
+        try {
+            runCurrent()
+            assertEquals(HistoryDestination.CHARTS, component.state.value.destination)
+            assertEquals(2500L, component.state.value.detail.cursorEpochMillis)
+            component.selectTime(3500)
+            runCurrent()
+            assertEquals(3500L, component.state.value.detail.cursorEpochMillis)
+            component.openRide("a")
+            runCurrent()
+            component.back()
+            runCurrent()
+            assertEquals(HistoryDestination.CATALOG, component.state.value.destination)
+            assertEquals(0, left)
+        } finally { component.close() }
+    }
+
     @Test fun backFromARideOpenedFromElsewhereLeavesHistoryInOneStep() = runTest {
         var left = 0
         val c = DefaultHistoryComponent(DefaultComponentContext(LifecycleRegistry(Lifecycle.State.RESUMED)), backgroundScope,

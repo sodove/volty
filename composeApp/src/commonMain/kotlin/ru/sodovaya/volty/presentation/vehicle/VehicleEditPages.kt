@@ -209,7 +209,10 @@ private fun IdentityPage(state: VehicleEditComponent.State, component: VehicleEd
 @Composable
 private fun ControllerPage(state: VehicleEditComponent.State, component: VehicleEditComponent) {
     val draft = state.draft
-    if (draft.controllers.isEmpty()) Caption(stringResource(Res.string.vehicle_controller_none))
+    if (draft.controllers.isEmpty()) {
+        Caption(stringResource(Res.string.vehicle_controller_none))
+        SourceAddActions(component, addController = true, addPack = false)
+    }
     val issues = state.issuesBySource
     // `key(controller.key)` and not the loop index: a card owns one piece of local state the
     // draft does not carry (whether its Advanced disclosure is open), and without a key that
@@ -229,6 +232,7 @@ private fun ControllerPage(state: VehicleEditComponent.State, component: Vehicle
             )
         }
     }
+    if (state.scanning) DeviceScanSheet(state.scannedDevices, component)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -260,7 +264,10 @@ private fun BatteryPage(state: VehicleEditComponent.State, component: VehicleEdi
             )
         }
     }
-    if (summary.source == BatterySource.NONE) Caption(stringResource(Res.string.vehicle_battery_none_hint))
+    if (summary.source == BatterySource.NONE) {
+        Caption(stringResource(Res.string.vehicle_battery_none_hint))
+        SourceAddActions(component, addController = false, addPack = true)
+    }
 
     val issues = state.issuesBySource
     draft.packs.forEachIndexed { index, pack ->
@@ -323,6 +330,7 @@ private fun BatteryPage(state: VehicleEditComponent.State, component: VehicleEdi
     // learned belong to the vehicle's pack as a whole, not to any one source. Nothing for a
     // vehicle that does not exist yet (state.energy is null while creating).
     EnergyBlock(state, component)
+    if (state.scanning) DeviceScanSheet(state.scannedDevices, component)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -552,6 +560,17 @@ private fun LayoutPage(state: VehicleEditComponent.State, component: VehicleEdit
         )
     }
 
+    SourceAddActions(component, addController = true, addPack = true)
+
+    // Below the adds: it only applies once there IS a VESC source to scan behind.
+    CanDiscoverySection(state, component)
+
+    if (state.scanning) DeviceScanSheet(state.scannedDevices, component)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SourceAddActions(component: VehicleEditComponent, addController: Boolean, addPack: Boolean) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -566,18 +585,13 @@ private fun LayoutPage(state: VehicleEditComponent.State, component: VehicleEdit
         // The type and the link a new source starts with are only its INITIAL values - both are
         // editable on the card that appears. The link starts blank on purpose: a blank link is an
         // advisory that says exactly what is missing, while guessing wrong is a BLOCKING conflict.
-        OutlinedButton(onClick = { component.onAddController(ControllerType.VESC, "") }) {
+        if (addController) OutlinedButton(onClick = { component.onAddController(ControllerType.VESC, "") }) {
             Text(stringResource(Res.string.vehicle_source_add_controller), fontSize = 12.sp)
         }
-        OutlinedButton(onClick = { component.onAddPack(BmsType.JK_BMS, "") }) {
+        if (addPack) OutlinedButton(onClick = { component.onAddPack(BmsType.JK_BMS, "") }) {
             Text(stringResource(Res.string.vehicle_source_add_pack), fontSize = 12.sp)
         }
     }
-
-    // Below the adds: it only applies once there IS a VESC source to scan behind.
-    CanDiscoverySection(state, component)
-
-    if (state.scanning) DeviceScanSheet(state.scannedDevices, component)
 }
 
 // ---------------------------------------------------------------------------------------------

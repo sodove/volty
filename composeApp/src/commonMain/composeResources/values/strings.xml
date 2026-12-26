@@ -7,8 +7,8 @@
     <string name="welcome_subtitle">Monitor your vehicles via Bluetooth. Pick one to start.</string>
     <string name="welcome_add_battery">+ Add my vehicle</string>
     <string name="welcome_quick_connect">⚡ Quick connect (guest)</string>
-    <string name="welcome_try_demo">Try demo</string>
-    <string name="welcome_try_demo_wheel">Try demo: unicycle</string>
+    <string name="welcome_try_demo">Demo: scooter</string>
+    <string name="welcome_try_demo_wheel">Demo: unicycle</string>
 
     <!-- Permissions -->
     <string name="permissions_title">Permissions needed</string>
@@ -24,7 +24,7 @@
     <string name="scanning_skip">Skip → device list</string>
 
     <!-- AutoConnect -->
-    <string name="autoconnect_found">%1$s found</string>
+    <string name="autoconnect_found">Connecting to %1$s</string>
     <string name="autoconnect_in_seconds">Auto-connecting in %1$d seconds.</string>
     <string name="autoconnect_in_second">Auto-connecting in %1$d second.</string>
     <string name="autoconnect_connect_now">Connect now</string>
@@ -87,9 +87,9 @@
     <string name="picker_other_nearby">Other BMS nearby</string>
     <string name="picker_detected">BMS detected</string>
     <string name="picker_add_new">+ Add new vehicle</string>
-    <string name="picker_add_advanced">Open advanced setup</string>
-    <string name="picker_try_demo">Try demo mode</string>
-    <string name="picker_try_demo_wheel">Demo mode: unicycle</string>
+    <string name="picker_add_advanced">Set up multiple devices</string>
+    <string name="picker_try_demo">Demo: scooter</string>
+    <string name="picker_try_demo_wheel">Demo: unicycle</string>
     <string name="picker_scanning">Scanning…</string>
     <string name="picker_error">Error: %1$s</string>
     <string name="picker_other_devices">Other Bluetooth devices (%1$d)</string>
@@ -327,7 +327,7 @@
     <string name="vehicle_notify_charge_complete">Charge complete notification</string>
     <string name="vehicle_notify_charge_complete_caption">Notify when the battery reaches 100% and charging current stops.</string>
     <string name="vehicle_notify_disconnect">Unexpected disconnect notification</string>
-    <string name="vehicle_notify_disconnect_caption">Saved for unexpected disconnect support; manual disconnects are never notified.</string>
+    <string name="vehicle_notify_disconnect_caption">Notify once when a connected device loses its link. Manual disconnects stay silent.</string>
     <string name="vehicle_field_pole_pairs">Pole pairs</string>
     <string name="vehicle_field_wheel_diameter">Wheel diameter (mm)</string>
     <string name="vehicle_field_gear_ratio">Gear ratio</string>
@@ -508,15 +508,15 @@
     <string name="alerts_open_subtitle">Thresholds, levels, tone and vibration</string>
     <string name="alerts_section_sound">Sound</string>
     <string name="alerts_master">Audible alarm</string>
-    <string name="alerts_master_subtitle">Off means neither tone nor vibration. These three switches apply at once, without Save.</string>
+    <string name="alerts_master_subtitle">Off means neither tone nor vibration.</string>
     <string name="alerts_tone">Tone signal</string>
     <string name="alerts_vibration">Vibration</string>
     <string name="alerts_music_mode">Music during alarm</string>
-    <string name="alerts_music_mode_subtitle">Choose what happens to media during a tone alarm. Applies immediately.</string>
+    <string name="alerts_music_mode_subtitle">Choose what happens to media during a tone alarm.</string>
     <string name="alerts_music_mode_duck">Lower media volume</string>
     <string name="alerts_music_mode_overlay">Play over media</string>
     <string name="alerts_sound_kind">Alert sound</string>
-    <string name="alerts_sound_kind_subtitle">Which audio stream alerts use. Navigation prompts lower the music instead of silencing it. Applies immediately.</string>
+    <string name="alerts_sound_kind_subtitle">Which audio stream alerts use. Navigation prompts lower the music instead of silencing it.</string>
     <string name="alerts_sound_kind_navigation">Like a navigation prompt</string>
     <string name="alerts_sound_kind_alarm">Like an alarm clock</string>
     <string name="alerts_gain">Alert volume</string>
@@ -564,9 +564,9 @@
     <!-- First setup wizard (Part L) -->
     <string name="wizard_new_vehicle">New vehicle</string>
     <string name="wizard_mode_title">Choose a setup mode</string>
-    <string name="wizard_simple">Simple</string>
+    <string name="wizard_simple">Quick connection</string>
     <string name="wizard_simple_hint">Find a controller or battery over Bluetooth and connect.</string>
-    <string name="wizard_advanced">Advanced</string>
+    <string name="wizard_advanced">Multiple devices</string>
     <string name="wizard_advanced_hint">Configure multiple controllers, batteries or devices on a CAN bus.</string>
     <string name="wizard_manual_setup">Set up manually</string>
     <string name="wizard_archetype_wheel">Electric unicycle</string>

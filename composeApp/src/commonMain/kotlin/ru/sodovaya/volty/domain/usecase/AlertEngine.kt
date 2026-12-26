@@ -68,6 +68,7 @@ class AlertEngine(
     private val notifier: Notifier,
     /** Required (no default): a forgotten Koin wiring must fail to compile, not mute nothing. */
     private val calibrationMute: CalibrationMute,
+    private val journal: AlertJournal? = null,
     private val clock: () -> Instant = { Clock.System.now() }
 ) {
 
@@ -139,12 +140,13 @@ class AlertEngine(
 
     /** Which stream produced a tick. See [start] for why the two are kept apart. */
     private sealed interface Tick {
+        data class Loss(val loss: ru.sodovaya.volty.domain.repository.LinkLoss) : Tick
         data class Battery(val data: BmsData, val vehicle: Vehicle?) : Tick
         data class Motion(val motion: ControllerData, val vehicle: Vehicle?) : Tick
     }
 
     /**
-     * Two independent triggers, **one collector**.
+     * Independent telemetry and loss triggers, **one collector**.
      *
      * *Why two triggers.* `activeMotion` is deliberately NOT folded into the
      * battery `combine`. A three-way combine re-runs the *battery* evaluation on
@@ -190,8 +192,15 @@ class AlertEngine(
             .distinctUntilChanged()
             .map { (motion, vehicle) -> Tick.Motion(motion, vehicle) }
         scope.launch {
-            merge(battery, motion).collect { tick ->
+            merge(battery, motion, bmsRepository.linkLosses.map { Tick.Loss(it) }).collect { tick ->
                 when (tick) {
+                    is Tick.Loss -> {
+                        val (vehicle, label) = tick.loss
+                        if (vehicle.alertConfig.disconnectNotify) {
+                            val name = listOfNotNull(vehicle.name, label?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            publish(vehicle, AlertMessage(AlertKind.DISCONNECT, name), AlertSeverity.WARNING, clock())
+                        }
+                    }
                     is Tick.Battery -> evaluate(tick.data, tick.vehicle)
                     is Tick.Motion -> evaluateMotion(tick.motion, tick.vehicle)
                 }
@@ -452,6 +461,11 @@ class AlertEngine(
         if (last != null && (now - last) < debounce) return
         lastFired[key] = now
         armed[key] = false
+        publish(vehicle, message, severity, now)
+    }
+
+    private fun publish(vehicle: Vehicle, message: AlertMessage, severity: AlertSeverity, now: Instant) {
+        journal?.record(vehicle, message, now.toEpochMilliseconds())
         notifier.showAlert(message, severity, alertCounter++)
     }
 }

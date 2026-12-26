@@ -30,6 +30,8 @@ data class VehicleOverviewState(
     val rides: List<HistoryRide> = emptyList(),
     val lastRide: HistoryRide? = null,
     val battery: List<VehicleBatterySnapshot> = emptyList(),
+    val recent: List<VehicleBatterySnapshot> = emptyList(),
+    val events: List<ru.sodovaya.volty.data.prefs.StoredAlert> = emptyList(),
     val lastTotals: List<HistoryTotal> = emptyList(),
     val lastRoute: List<Pair<Double, Double>> = emptyList(),
     /** The last ride's totals arrive with the overview. Each older ride is added when its read finishes. */
@@ -41,6 +43,7 @@ interface VehicleOverviewComponent {
     val state: StateFlow<VehicleOverviewState>
     fun onConnect()
     fun onOpenRide(rideId: String)
+    fun onEvent(rideId: String, atMillis: Long)
     fun onEdit()
     fun onAlerts()
     fun onBack()
@@ -63,6 +66,8 @@ class DefaultVehicleOverviewComponent(
     private val onBackRequested: () -> Unit,
     private val maxRides: Int = 10,
     seed: VehicleOverviewSeed? = null,
+    memory: StateFlow<ru.sodovaya.volty.data.prefs.VehicleMemory>? = null,
+    private val onEventRequested: (String, Long) -> Unit = { id, _ -> onOpenRideRequested(id) },
 ) : VehicleOverviewComponent, ComponentContext by componentContext {
     private val lifetime = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + lifetime)
@@ -71,6 +76,8 @@ class DefaultVehicleOverviewComponent(
         val glance = initial?.glance?.takeIf { it.ride.vehicleId == vehicleId }
         VehicleOverviewState(
             vehicle = initial?.vehicle,
+            recent = memory?.value?.batteries?.get(vehicleId).orEmpty().map { it.asSnapshot() },
+            events = memory?.value?.events.orEmpty().filter { it.vehicleId == vehicleId },
             lastRide = glance?.ride,
             battery = glance?.ride?.let(reader::cachedOverviewBattery) ?: listOfNotNull(glance?.battery),
             lastTotals = glance?.totals.orEmpty(),
@@ -81,6 +88,13 @@ class DefaultVehicleOverviewComponent(
     init {
         lifecycle.doOnDestroy { lifetime.cancel() }
         scope.launch { vehicles.vehicles.collect { list -> mutableState.update { it.copy(vehicle = list.firstOrNull { v -> v.id == vehicleId }) } } }
+        if (memory != null) scope.launch {
+            memory.collect { snapshot ->
+                val recent = snapshot.batteries[vehicleId].orEmpty().map { it.asSnapshot() }
+                val events = snapshot.events.filter { it.vehicleId == vehicleId }
+                mutableState.update { it.copy(recent = recent, events = events) }
+            }
+        }
         scope.launch { load() }
     }
 
@@ -150,6 +164,7 @@ class DefaultVehicleOverviewComponent(
     }
 
     override fun onConnect() = onConnectRequested(vehicleId)
+    override fun onEvent(rideId: String, atMillis: Long) = onEventRequested(rideId, atMillis)
     override fun onOpenRide(rideId: String) = onOpenRideRequested(rideId)
     override fun onEdit() = onEditRequested(vehicleId)
     override fun onAlerts() = onAlertsRequested(vehicleId)

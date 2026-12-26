@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="battery_cell_voltage">%1$dS · %2$s V/cell</string>
+    <string name="battery_voltage_value">%1$s V</string>
+    <string name="battery_power_value">%1$s W</string>
+    <string name="battery_current_value">%1$s A</string>
+    <string name="battery_temperature_value">%1$s °C</string>
+    <string name="battery_charge_current">Charge current</string>
+    <string name="battery_discharge_current">Discharge current</string>
+    <string name="battery_charging">Charging</string>
+    <string name="battery_discharging">Discharging</string>
+    <string name="battery_range_min">Min</string>
+    <string name="battery_range_peak">Peak</string>
+    <string name="battery_peak_charge">Peak charge</string>
+    <string name="battery_peak_discharge">Peak discharge</string>
+    <string name="battery_average_cell">Average %1$s V</string>
+    <string name="battery_cell_delta">Δ %1$d mV</string>
+    <string name="battery_cell_number">%1$s · #%2$d</string>
+    <string name="battery_sensor_value">%1$d · %2$s°</string>
+    <string name="battery_eta_hours_minutes">%1$d h %2$d min</string>
+    <string name="battery_eta_minutes">%1$d min</string>
+    <string name="battery_eta_no_battery">Battery disconnected</string>
+    <string name="battery_eta_no_capacity">Capacity unavailable</string>
+    <string name="battery_eta_no_power">No usable average power</string>
+    <string name="battery_eta_no_voltage">Voltage unavailable</string>
+    <string name="battery_eta_at_target">Target reached</string>
+    <string name="battery_partial">Only connected packs are shown</string>
+    <string name="battery_eta_no_soc">State of charge unavailable</string>
+</resources>

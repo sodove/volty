@@ -1,0 +1,10 @@
+<resources>
+    <string name="ux_missing_device">Устройство не найдено. Проверьте, что оно включено и находится рядом.</string>
+    <string name="ux_missing_vehicle">Этого транспорта уже нет в гараже.</string>
+    <string name="ux_failed">Проверьте Bluetooth и попробуйте ещё раз.</string>
+    <string name="ux_no_devices">Устройств пока нет. Проверьте, что устройство включено.</string>
+    <string name="ux_connected_at">Подключение · %1$s</string>
+    <string name="ux_event_log">Журнал событий</string>
+    <string name="ux_empty_log">Для этого транспорта пока нет уведомлений.</string>
+    <string name="ux_open_ride">На графике</string>
+</resources>

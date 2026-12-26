@@ -63,7 +63,11 @@ class PickerComponentTest {
         override val activeMotion = MutableStateFlow(ControllerData())
         override val activeVehicle = MutableStateFlow<Vehicle?>(null)
         override val connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
-        override fun scanAll(): Flow<DiscoveredDevice> = scan.asFlow()
+        var scans = 0
+        override fun scanAll(): Flow<DiscoveredDevice> {
+            scans++
+            return scan.asFlow()
+        }
         override suspend fun connect(vehicle: Vehicle): Result<Unit> {
             vehicleConnects += vehicle
             completeConnection?.await()
@@ -376,10 +380,40 @@ class PickerComponentTest {
         advanceUntilIdle()
 
         assertEquals(listOf("CC:UNKNOWN" to BmsType.JBD_BMS), repo.guestConnects)
-        assertEquals(
-            listOf(DeviceTypeMemory(address = "CC:UNKNOWN", bmsType = BmsType.JBD_BMS)),
-            vehicleRepo.rememberedTypes
-        )
+        assertTrue(vehicleRepo.rememberedTypes.isEmpty(), "a guest choice is temporary")
+    }
+
+    @Test
+    fun failedGuestConnectionResumesDiscoveryAndRetryOnlyRestartsScan() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val device = device("CTRL:VESC", null, controllerType = ControllerType.VESC)
+        val repo = FakeBmsRepo(listOf(device), Result.failure(IllegalStateException("Device not found")))
+        val (picker, _) = component("guest", listOf(device), bmsRepo = repo)
+        advanceUntilIdle()
+        assertEquals(1, repo.scans)
+        picker.onConnectWithType(device, SourceChoice.Controller(ControllerType.VESC))
+        advanceUntilIdle()
+        assertEquals(2, repo.scans)
+        assertEquals("Device not found", picker.state.value.error)
+        picker.onRetryScan()
+        advanceUntilIdle()
+        assertEquals(3, repo.scans)
+        assertEquals(null, picker.state.value.error)
+        assertEquals(1, repo.vehicleConnects.size)
+    }
+
+    @Test
+    fun guestControllerNeverEntersGarageOrTypeMemory() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val device = device("CTRL:VESC", null, controllerType = ControllerType.VESC)
+        val vehicles = FakeVehicleRepo(emptyList())
+        val edits = mutableListOf<String>()
+        val (picker, repo) = component("guest", listOf(device), vehicleRepo = vehicles, editRoutes = edits)
+        advanceUntilIdle()
+        picker.onConnectWithType(device, SourceChoice.Controller(ControllerType.VESC))
+        advanceUntilIdle()
+        assertEquals("guest:CTRL:VESC", repo.vehicleConnects.single().id)
+        assertTrue(vehicles.stored.isEmpty() && vehicles.rememberedTypes.isEmpty() && edits.isEmpty())
     }
 
     // ----- G1 Task 3: the type sheet learns controllers -----
@@ -521,14 +555,11 @@ class PickerComponentTest {
     }
 
     /**
-     * Pins a decision rather than an accident: there is no guest path for a
-     * controller ([BmsRepository.connectGuest] takes a BmsType and every guest
-     * vehicle is pack-shaped), so a Controller pick creates in EVERY mode —
-     * including "cold", the app's own default entry point, where a
-     * mode-gated branch would have left the tap dead.
+     * The earlier rule persisted a controller in every mode. A guest now uses a
+     * transient vehicle. A cold pick still creates a saved vehicle.
      */
     @Test
-    fun `a controller pick creates a vehicle even outside add mode`() = runTest {
+    fun `a cold controller pick creates a saved vehicle`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val d = device("CTRL:VESC", type = null, controllerType = ControllerType.VESC)
         val vehicleRepo = FakeVehicleRepo(emptyList())

@@ -41,8 +41,8 @@ fun HistoryTrimPanel(bounds: HistoryRange, initialRange: HistoryRange, initialNa
             Text(stringResource(Res.string.history_favorite_reference_only), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(Res.string.history_favorite_start, historyRideDate(range.startEpochMillis, true)))
             Text(stringResource(Res.string.history_favorite_end, historyRideDate(range.endEpochMillis, true)))
-            Text(stringResource(Res.string.history_favorite_length,
-                ((range.endEpochMillis.toDouble() - range.startEpochMillis) / 1000).toLong().toString()))
+            Text(stringResource(Res.string.history_ux_trim_duration,
+                historyTrimDuration(((range.endEpochMillis.toDouble() - range.startEpochMillis) / 1000).toLong())))
             RangeSlider(selected, { range = HistoryRange(epoch(it.start), epoch(it.endInclusive)) }, enabled = !state.busy,
                 modifier = Modifier.windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Horizontal)),
                 valueRange = 0f..1f)

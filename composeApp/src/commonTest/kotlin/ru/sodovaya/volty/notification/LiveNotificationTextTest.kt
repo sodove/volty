@@ -18,12 +18,11 @@ import kotlin.test.assertTrue
  */
 class LiveNotificationTextTest {
 
-    private fun summary(silenced: Boolean = false, eta: String? = null) = LiveSummary(
+    private fun summary(silenced: Boolean = false) = LiveSummary(
         vehicleName = "Wheel",
         socPercent = 62,
         voltageV = 58.4f,
         currentA = -12.5f,
-        etaText = eta,
         alarmSilenced = silenced
     )
 
@@ -36,7 +35,7 @@ class LiveNotificationTextTest {
 
     @Test
     fun `an eta is carried when there is one`() {
-        assertEquals("62% · 58.4 V · -12.5 A · 40 km", LiveNotificationText.content(summary(eta = "40 km")))
+        assertEquals("62% · 58.4 V · -12.5 A · Full in ≈ 40 min", LiveNotificationText.content(summary(), "Full in ≈ 40 min"))
     }
 
     /**
@@ -45,7 +44,7 @@ class LiveNotificationTextTest {
      */
     @Test
     fun `a summary built without an alarm says nothing about a silence`() {
-        val bare = LiveSummary(vehicleName = "Wheel", socPercent = 62, voltageV = 58.4f, currentA = -12.5f, etaText = null)
+        val bare = LiveSummary(vehicleName = "Wheel", socPercent = 62, voltageV = 58.4f, currentA = -12.5f)
         assertFalse(bare.alarmSilenced)
         assertFalse(LiveNotificationText.content(bare).contains(LiveNotificationText.SILENCED_NOTE))
         assertEquals(LiveNotificationText.SILENCE, LiveNotificationText.silenceAction(bare.alarmSilenced))

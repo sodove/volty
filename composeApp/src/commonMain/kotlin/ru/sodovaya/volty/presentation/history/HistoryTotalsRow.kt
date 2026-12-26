@@ -39,6 +39,7 @@ internal fun HistoryTotal.text(): String {
         HistoryTotalKind.DURATION_MILLIS, HistoryTotalKind.MOVING_MILLIS -> {
             val minutes = (value / 60_000).toLong()
             if (minutes >= 60) stringResource(Res.string.history_duration_hours, (minutes / 60).toInt(), (minutes % 60).toInt())
+            else if (minutes == 0L) stringResource(Res.string.settings_seconds, (value / 1000).toInt())
             else stringResource(Res.string.history_duration_minutes, minutes.toInt())
         }
         HistoryTotalKind.AVERAGE_KMH, HistoryTotalKind.MAX_KMH -> "${formatFixed(v, 1)} ${stringResource(Res.string.unit_kmh)}" +

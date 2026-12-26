@@ -149,7 +149,7 @@ sealed class Config {
     @Serializable data object Scanning : Config()
     @Serializable data class AutoConnect(
         val vehicleId: String,
-        /** Cold start already proved this is the only saved vehicle in range. */
+        /** Only automatic discovery uses the configured countdown. Explicit taps start now. */
         val startImmediately: Boolean = false
     ) : Config()
     @Serializable data class Picker(val mode: String) : Config()
@@ -191,7 +191,7 @@ sealed class Config {
     /** A saved vehicle seen without connecting: last recorded state, rides, settings. */
     @Serializable data class VehicleOverview(val vehicleId: String) : Config()
     /** History, opened on [rideId] when given, else on the ride being recorded or the newest. */
-    @Serializable data class History(val rideId: String? = null) : Config()
+    @Serializable data class History(val rideId: String? = null, val atMillis: Long? = null) : Config()
     @Serializable data object Nearby : Config()
     @Serializable data object GroupMap : Config()
     @Serializable data object Settings : Config()
@@ -786,7 +786,8 @@ class DefaultRootComponent(
             onOpenSavedRequested = { seed ->
                 goTo(Config.VehicleOverview(seed.vehicle.id)) { pendingOverviewSeed = seed }
             },
-            onConnectSavedRequested = { id -> replaceAll(Config.AutoConnect(id)) },
+            onConnectSavedRequested = { id -> replaceAll(Config.AutoConnect(id, startImmediately = true)) },
+            memory = get<ru.sodovaya.volty.data.prefs.VehicleMemoryStore>().memory,
             loadGlances = if (mode != "cold") null else { ids ->
                 val reader = vehicleHistoryReader()
                 reader.newestRides(ids, perVehicle = 1).mapNotNull { (id, rides) ->
@@ -809,7 +810,7 @@ class DefaultRootComponent(
                     onAddBatteryRequested = {
                         goTo(Config.SetupWizard(prefillFromActiveConnection = false, startSimple = true))
                     },
-                    onQuickConnectRequested = { replaceAll(Config.Picker(mode = "guest")) },
+                    onQuickConnectRequested = { goTo(Config.Picker(mode = "guest")) },
                     onTryDemoRequested = { profile -> startDemo(profile) }
                 )
             )
@@ -829,7 +830,7 @@ class DefaultRootComponent(
                     vehicleRepository = get(),
                     appPrefs = get<AppPrefs>(),
                     onSingleKnown = { vehicleId ->
-                        replaceAll(Config.AutoConnect(vehicleId, startImmediately = true))
+                        replaceAll(Config.AutoConnect(vehicleId))
                     },
                     onMultipleOrNone = { replaceAll(Config.Picker(mode = "cold")) }
                 )
@@ -859,12 +860,14 @@ class DefaultRootComponent(
                     appPrefs = get<AppPrefs>(),
                     onOpenGraphRequested = { goTo(Config.History()) },
                     onOpenSettingsRequested = { goTo(Config.Settings) },
+                    traces = get(),
                     onEditVehicleRequested = { id -> goTo(Config.VehicleEdit(id)) },
                     // Mirrors Config.Dashboard's onOpenAddBattery: the sheet's
                     // "+ Add" captures the live connection into a new vehicle.
                     onAddVehicleRequested = {
                         goTo(configForCreateVehicle(CreateVehicleEntry.RIDE))
                     },
+                    onSwitchRequested = { id -> replaceAll(Config.AutoConnect(id, startImmediately = true)) },
                     onDisconnectRequested = { replaceAll(configAfterDisconnect()) },
                     rangeSource = get<ru.sodovaya.volty.data.energy.RangeSource>(),
                     calibrationMute = get()
@@ -881,6 +884,7 @@ class DefaultRootComponent(
                         goTo(configForCreateVehicle(CreateVehicleEntry.DASHBOARD))
                     },
                     onOpenPackDetail = { packIndex -> goTo(Config.PackDetail(packIndex)) },
+                    onSwitchRequested = { id -> replaceAll(Config.AutoConnect(id, startImmediately = true)) },
                     onDisconnectRequested = { replaceAll(configAfterDisconnect()) }
                 )
             )
@@ -1034,7 +1038,7 @@ class DefaultRootComponent(
                 if (seed != null) pendingOverviewSeed = null
                 RootComponent.Child.VehicleOverview(ru.sodovaya.volty.presentation.vehicle.DefaultVehicleOverviewComponent(
                     context, scope, config.vehicleId, get(), vehicleOverviewHistoryReader,
-                    onConnectRequested = { id -> replaceAll(Config.AutoConnect(id)) },
+                    onConnectRequested = { id -> replaceAll(Config.AutoConnect(id, startImmediately = true)) },
                     onOpenRideRequested = { rideId -> goTo(Config.History(rideId)) },
                     onEditRequested = { id -> goTo(Config.VehicleEdit(id)) },
                     onAlertsRequested = { id -> goTo(Config.VehicleAlerts(id)) },
@@ -1042,6 +1046,8 @@ class DefaultRootComponent(
                         if (stack.value.backStack.isEmpty()) replaceAll(configAfterDisconnect()) else nav.pop()
                     },
                     seed = seed,
+                    memory = get<ru.sodovaya.volty.data.prefs.VehicleMemoryStore>().memory,
+                    onEventRequested = { rideId, at -> goTo(Config.History(rideId, at)) },
                 ))
             }
             is Config.History -> {
@@ -1052,7 +1058,7 @@ class DefaultRootComponent(
                     presetStore = get(), imageLoader = get(), favoriteStore = get(),
                     mediaRepository = get(), deletionRepository = get(), exportRepository = get(),
                     recordingRepository = get(), openLatestOnLoad = true, totalsRepository = reads,
-                    initialRideId = config.rideId, defaultMetrics = true).also { it.refresh() },
+                    initialRideId = config.rideId, initialTime = config.atMillis, defaultMetrics = true).also { it.refresh() },
                     combine(vehicleRepository.vehicles, bmsRepository.activeVehicle) { saved, current ->
                         (saved + listOfNotNull(current)).associate { it.id to it.name }
                     })

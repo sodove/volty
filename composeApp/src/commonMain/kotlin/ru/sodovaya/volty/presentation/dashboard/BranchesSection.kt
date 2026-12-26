@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import ru.sodovaya.volty.presentation.common.displayedCellSpreadMv
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -26,13 +27,11 @@ import androidx.compose.ui.unit.sp
 import ru.sodovaya.volty.domain.model.Chemistry
 import ru.sodovaya.volty.domain.model.PackState
 import ru.sodovaya.volty.presentation.common.chemistryFraction
-import ru.sodovaya.volty.presentation.common.BmsMetricMapper
 import ru.sodovaya.volty.presentation.common.groupPackCells
 import ru.sodovaya.volty.presentation.common.packDisplayLabel
 import ru.sodovaya.volty.util.formatFixed
 import org.jetbrains.compose.resources.stringResource
 import volty.composeapp.generated.resources.Res
-import volty.composeapp.generated.resources.branch_current_a
 import volty.composeapp.generated.resources.branch_delta_mv
 import volty.composeapp.generated.resources.branch_min_cell
 import volty.composeapp.generated.resources.branch_offline
@@ -91,7 +90,7 @@ private fun BranchCard(
 ) {
     val data = state.data
     val cells = data.cellVoltages
-    val deltaMv = if (cells.isEmpty()) 0 else ((cells.max() - cells.min()) * 1000f).toInt()
+    val deltaMv = if (cells.isEmpty()) null else displayedCellSpreadMv(cells.min(), cells.max())
     // An offline branch keeps its last values but must clearly look offline:
     // the whole body is greyed and an explicit marker replaces guesswork.
     val contentAlpha = if (state.isOnline) 1f else 0.45f
@@ -126,17 +125,21 @@ private fun BranchCard(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                (BmsMetricMapper.currentValue(data)?.let { stringResource(Res.string.branch_current_a, it) } ?: "—") +
-                    " · " + stringResource(Res.string.branch_delta_mv, deltaMv),
-                fontSize = 11.sp,
+                branchCurrent(data), fontSize = 11.sp, lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                if (cells.isEmpty()) "—"
-                else stringResource(Res.string.branch_min_cell, fmt3(cells.min())) + " · ${cells.size}s",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (deltaMv != null) {
+                val count = state.pack.cellCount?.takeIf { it > 0 }
+                    ?: cells.size.takeIf { canNumberCells(data, null, branches = false) }
+                Text(
+                    listOfNotNull(count?.let { "${it}S" }, stringResource(Res.string.branch_delta_mv, deltaMv)).joinToString(" · "),
+                    fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(Res.string.branch_min_cell, fmt3(cells.min())),
+                    fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val sections = state.sections.sortedBy { it.index }
             if (sections.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))

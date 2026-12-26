@@ -58,6 +58,16 @@ class GaragePolicyTest {
         return VehicleGlance(ride, snapshot, listOf(HistoryTotal(HistoryTotalKind.DISTANCE_KM, 8.0)))
     }
 
+    @Test fun stationaryReadSupersedesRideWithoutRetimingOrRequiringARide() {
+        val ride = glance(VehicleReading("soc_percent", 65.0, HistoryUnit.PERCENT))
+        val snapshot = VehicleBatterySnapshot("B", listOf(VehicleReading("soc_percent", 74.0, HistoryUnit.PERCENT)),
+            91_000_000L, sourceId = "connection")
+        assertEquals(snapshot, garageBattery(ride, listOf(snapshot)))
+        assertEquals(snapshot, garageBattery(null, listOf(snapshot)))
+        assertEquals(ride.battery, garageBattery(ride, listOf(snapshot.copy(atEpochMillis = 100L))))
+        assertEquals(89_000_000L, ride.garageSummary().atMillis)
+    }
+
     @Test fun latestBatterySamplesDetermineTheDateAndTheTwoPrimaryMetrics() {
         val model = glance(
             VehicleReading("voltage_v", 83.3, HistoryUnit.VOLT),

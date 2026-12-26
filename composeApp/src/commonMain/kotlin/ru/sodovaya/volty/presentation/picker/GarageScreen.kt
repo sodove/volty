@@ -1,9 +1,6 @@
 package ru.sodovaya.volty.presentation.picker
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
-import androidx.compose.animation.expandVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,6 +65,10 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
         label = "garage recorded data",
     )
     val glanceModifier = Modifier.graphicsLayer { alpha = glanceAlpha.value }
+    fun summary(v: Vehicle): GarageSummary? {
+        val glance = state.glances[v.id]
+        return garageBattery(glance, state.batteries[v.id].orEmpty())?.garageReadings() ?: glance?.garageSummary()
+    }
     fun connect(v: Vehicle) = if (v.id in inRange) component.onConnectKnown(v) else component.onConnectSaved(v)
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 24.dp),
@@ -80,13 +81,13 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
             }
         }
         state.error?.let { error -> item {
-            Text(stringResource(Res.string.picker_error, error), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            Text(stringResource(Res.string.picker_error, ru.sodovaya.volty.presentation.autoconnect.connectionFailureText(error)), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         } }
         val hero = layout.hero
         if (hero == null && state.savedLoaded) item { EmptyGarage(component::onAddNewBattery) }
         if (hero != null) item(key = "hero-" + hero.id) {
             val scene = remember(visit, hero.id, hero.vehicleType) { garageScene(hero.id, hero.vehicleType, visit) }
-            HeroCard(hero, scene, state.glances[hero.id], hero.id in inRange, state.glancesLoaded, now,
+            HeroCard(hero, scene, summary(hero), hero.id in inRange, state.glancesLoaded, now,
                 modifier = Modifier.animateItem(fadeInSpec = tween(GLANCE_REVEAL_MILLIS), placementSpec = null),
                 glanceModifier = glanceModifier,
                 connecting = state.connecting == hero.primaryAddress,
@@ -102,7 +103,7 @@ internal fun GarageScreen(component: PickerComponent, state: PickerComponent.Sta
                     layout.others.forEachIndexed { i, v ->
                         key(v.id) {
                             if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                            GarageRow(v, state.glances[v.id], v.id in inRange, now, glanceModifier) { component.onOpenSaved(v) }
+                            GarageRow(v, summary(v), v.id in inRange, now, glanceModifier) { component.onOpenSaved(v) }
                         }
                     }
                 }
@@ -157,10 +158,9 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun HeroCard(vehicle: Vehicle, scene: GarageScene, glance: VehicleGlance?, near: Boolean, loaded: Boolean, now: Long,
+private fun HeroCard(vehicle: Vehicle, scene: GarageScene, summary: GarageSummary?, near: Boolean, loaded: Boolean, now: Long,
     modifier: Modifier, glanceModifier: Modifier, connecting: Boolean, onConnect: () -> Unit, onDetails: () -> Unit) {
     val heading = garageHeading(vehicle.name)
-    val summary = glance?.garageSummary()
     ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth().clickable(onClick = onDetails)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 144.dp), contentAlignment = Alignment.CenterStart) {
             GarageLandscape(scene, Modifier.matchParentSize())
@@ -177,28 +177,35 @@ private fun HeroCard(vehicle: Vehicle, scene: GarageScene, glance: VehicleGlance
                 }
                 Spacer(Modifier.height(18.dp))
                 NearPill(near)
+                vehicle.lastConnectedAt?.let { at ->
+                    Text(stringResource(Res.string.ux_connected_at, connectionTime(at.toEpochMilliseconds(), now)),
+                        modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
         Column(Modifier.padding(16.dp)) {
-            Row(glanceModifier.animateContentSize(tween(GLANCE_REVEAL_MILLIS)),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(when {
-                    summary != null -> garageDataLabel(summary, now, hero = true)
-                    loaded -> stringResource(Res.string.garage_no_rides)
-                    else -> " "
-                }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            AnimatedVisibility(
-                visible = !summary?.metrics.isNullOrEmpty(),
-                enter = expandVertically(tween(GLANCE_REVEAL_MILLIS), expandFrom = Alignment.Top),
-            ) {
-                Row(glanceModifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    summary?.metrics?.forEachIndexed { index, metric ->
-                        if (index > 0) VerticalDivider(Modifier.fillMaxHeight().padding(end = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant)
-                        GarageReading(metric, Modifier.weight(1f))
+            val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            Column(Modifier.fillMaxWidth().heightIn(min = 94.dp * textScale), verticalArrangement = Arrangement.Center) {
+                if (!loaded && summary == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                }
+                Row(glanceModifier,
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(when {
+                        summary != null -> garageDataLabel(summary, now, hero = true)
+                        loaded -> stringResource(Res.string.garage_no_rides)
+                        else -> " "
+                    }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!summary?.metrics.isNullOrEmpty()) {
+                    Row(glanceModifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        summary?.metrics?.forEachIndexed { index, metric ->
+                            if (index > 0) VerticalDivider(Modifier.fillMaxHeight().padding(end = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant)
+                            GarageReading(metric, Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -264,24 +271,20 @@ private fun GarageBadge(vehicle: Vehicle, size: Dp) {
 }
 
 @Composable
-private fun GarageRow(vehicle: Vehicle, glance: VehicleGlance?, near: Boolean, now: Long,
+private fun GarageRow(vehicle: Vehicle, summary: GarageSummary?, near: Boolean, now: Long,
     glanceModifier: Modifier, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         GarageBadge(vehicle, 38.dp)
         Column(Modifier.weight(1f)) {
             Text(vehicle.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            AnimatedVisibility(
-                visible = glance != null,
-                enter = expandVertically(tween(GLANCE_REVEAL_MILLIS), expandFrom = Alignment.Top),
-            ) {
-                glance?.let {
-                    Text(garageDataLabel(it.garageSummary(), now, hero = false),
-                        modifier = glanceModifier, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Text(summary?.let { garageDataLabel(it, now, hero = false) }
+                ?: vehicle.lastConnectedAt?.let { stringResource(Res.string.ux_connected_at, connectionTime(it.toEpochMilliseconds(), now)) }
+                ?: stringResource(Res.string.garage_no_rides),
+                modifier = glanceModifier, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val soc = glance?.battery?.value("soc_percent")
+        val soc = summary?.metrics?.filterIsInstance<GarageMetric.Battery>()?.firstOrNull { it.reading.metricId == "soc_percent" }?.reading?.value
         if (near) NearPill(true)
         else if (soc != null && soc.isFinite()) Text("${formatFixed(soc.toFloat(), 0)}%", modifier = glanceModifier,
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

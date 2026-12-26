@@ -45,7 +45,7 @@ internal fun vehicleBatterySnapshot(source: HistorySource, series: List<HistoryS
 private val cellSummaryMetrics = setOf("cell_min_v", "cell_max_v", "cell_delta_mv")
 
 /** Summarizes the recorded cells used by the chart. Begode can record them in separate pages. */
-private fun recordedCellReadings(cells: List<Double>): List<VehicleReading> {
+internal fun recordedCellReadings(cells: List<Double>): List<VehicleReading> {
     if (cells.size < 2) return emptyList()
     val min = cells.min()
     val max = cells.max()

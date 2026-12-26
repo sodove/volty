@@ -203,6 +203,9 @@ interface SetupWizardComponent : DraftExitComponent {
         /** Pack wiring changes aggregation only once a second physical pack exists. */
         val showTopologyChoice: Boolean get() = draft.packs.size >= 2
 
+        /** Skipping battery setup must never discard a selected pack or the only source. */
+        val canChooseNoBattery: Boolean get() = draft.controllers.isNotEmpty() && draft.packs.isEmpty()
+
         /**
          * The bus block belongs to a link that can be asked about one: a live VESC link, or a
          * scan already under way. An ordinary controller is never asked about a CAN bus.
@@ -247,6 +250,7 @@ interface SetupWizardComponent : DraftExitComponent {
     interface ControllerStage : SourceStage {
         fun onSkip()
         val scanRows: List<ScanRow>
+        fun onRetryScan()
         fun onAddScannedDevice(device: DiscoveredDevice, add: ScannedAdd)
         /** Reopen the search list to add one more controller (the clean view hides it). */
         fun onAddAnotherController()
@@ -261,6 +265,7 @@ interface SetupWizardComponent : DraftExitComponent {
 
     interface BatteryStage : SourceStage {
         val scanRows: List<ScanRow>
+        fun onRetryScan()
         val canUseControllerBattery: Boolean
 
         /** Choose where the battery comes from. Selecting never advances; only searching exits scan. */
@@ -648,9 +653,9 @@ class DefaultSetupWizardComponent(
 
     private fun chooseNoBattery() {
         if (!_state.value.navigationEnabled) return
+        if (!_state.value.canChooseNoBattery) return
         mutateDraft { draft ->
             draft.copy(
-                packs = emptyList(),
                 controllers = draft.controllers.map {
                     it.copy(derivedBattery = DerivedBatteryChoice.OFF)
                 }
@@ -809,6 +814,11 @@ class DefaultSetupWizardComponent(
         SourceStageComponent(), SetupWizardComponent.ControllerStage {
         override val scanRows: List<SetupWizardComponent.ScanRow>
             get() = controllerRows()
+        override fun onRetryScan() {
+            if (!_state.value.navigationEnabled) return
+            sourceScanner.stop()
+            syncControllerScan()
+        }
         override fun onAddScannedDevice(device: DiscoveredDevice, add: ScannedAdd) {
             this@DefaultSetupWizardComponent.addScannedDevice(device, add)
             // The list closes again once the pick is made.
@@ -831,6 +841,11 @@ class DefaultSetupWizardComponent(
         SourceStageComponent(), SetupWizardComponent.BatteryStage {
         override val scanRows: List<SetupWizardComponent.ScanRow>
             get() = batteryRows()
+        override fun onRetryScan() {
+            if (!_state.value.navigationEnabled) return
+            sourceScanner.stop()
+            syncBatteryScan()
+        }
         override val canUseControllerBattery: Boolean
             get() = _state.value.draft.controllers.isNotEmpty()
         override fun onChooseExit(exit: BatteryExit) = chooseBatteryExit(exit)

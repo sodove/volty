@@ -1,5 +1,8 @@
 package ru.sodovaya.volty.presentation.root.nearby
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -28,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -158,9 +162,26 @@ internal fun NearbyConversationPanelScreen(
                 }
             }
             voice.error?.let { Text(stringResource(it.message()), color = MaterialTheme.colorScheme.error) }
+            if (voice.error == NearbyVoiceError.MICROPHONE_DENIED) MicrophoneSettingsAction()
             sharing.error?.let { Text(stringResource(it.message()), color = MaterialTheme.colorScheme.error) }
         }
     }
+}
+
+/** Opening settings is an explicit action after a denied microphone request. */
+@Composable
+private fun MicrophoneSettingsAction() {
+    val context = LocalContext.current
+    var launchFailed by remember(context) { mutableStateOf(false) }
+    TextButton(onClick = {
+        launchFailed = try {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")))
+            false
+        } catch (_: Exception) { true }
+    }) { Text(stringResource(Res.string.nearby_microphone_settings)) }
+    if (launchFailed) Text(stringResource(Res.string.nearby_microphone_settings_failed),
+        color = MaterialTheme.colorScheme.error)
 }
 
 @Composable

@@ -10,7 +10,7 @@
     <string name="permission_receive_data">Get charge, speed, and temperature readings.</string>
     <string name="permission_bluetooth_note">We’ll offer notifications separately. For now, you can try Volty in demo mode.</string>
     <string name="permission_bluetooth_note_only">You can skip this step and try Volty in demo mode without granting access.</string>
-    <string name="permission_bluetooth_action">Allow and find vehicles</string>
+    <string name="permission_bluetooth_action">Allow Bluetooth access</string>
     <string name="permission_notifications_title">Get alerts while you ride?</string>
     <string name="permission_notifications_body">Allow notifications to see connection status and warnings while Volty is in the background.</string>
     <string name="permission_notification_status">See connection status in notifications.</string>

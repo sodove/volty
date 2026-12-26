@@ -51,6 +51,8 @@ val appModule = module {
         ru.sodovaya.volty.data.db.SqlDelightChannelSharingRevokeJournal(get(),kotlinx.coroutines.Dispatchers.IO)
     }
     single { AppPrefs(get<DataStoreFactory>().create()) }
+    single { ru.sodovaya.volty.data.prefs.VehicleMemoryStore(get<DataStoreFactory>().create()) }
+    single { ru.sodovaya.volty.presentation.ride.RideTraceStore() }
     single<BegodeCurrentStore> { DataStoreBegodeCurrentStore(get<DataStoreFactory>().create()) }
     singleOf(::SqlDelightVehicleRepository) bind VehicleRepository::class
     single<ru.sodovaya.volty.domain.energy.VehicleEnergyStore> { ru.sodovaya.volty.data.db.SqlDelightVehicleEnergyStore(get()) }
@@ -72,7 +74,7 @@ val appModule = module {
     // cast cannot go stale if the implementation ever moves.
     single { KableBmsRepository(get(), get(), get(), get<BleAdapterStateProvider>(),
         get<ru.sodovaya.volty.data.history.HistoryRecordingRuntime>(), get<ru.sodovaya.volty.domain.energy.VehicleEnergyStore>(),
-        get<ru.sodovaya.volty.domain.pwm.VehiclePwmStore>(), begodeCurrentStore = get()) } binds arrayOf(
+        get<ru.sodovaya.volty.domain.pwm.VehiclePwmStore>(), begodeCurrentStore = get(), vehicleMemory = get()) } binds arrayOf(
         BmsRepository::class,
         CanDiscovery::class,
         ControllerConfigSource::class,
@@ -80,7 +82,7 @@ val appModule = module {
         BleDiagnosticsRepository::class
     )
     single { ru.sodovaya.volty.domain.alert.CalibrationMute() }
-    single { AlertEngine(get(), get(), calibrationMute = get()) }
+    single { AlertEngine(get(), get(), calibrationMute = get(), journal = get()) }
     single<SocialTransport> { HttpSocialTransport() }
     // Android replaces the public repository binding with the hybrid online /
     // embedded-BRouter implementation. Keep the concrete online repository

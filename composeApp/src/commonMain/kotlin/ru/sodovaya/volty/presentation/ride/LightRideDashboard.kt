@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -129,8 +130,7 @@ internal fun LightRideDashboard(
     onOpenGroupMap: () -> Unit = {},
     onRecenterMap: () -> Unit = {},
     onOpenGraph: () -> Unit = {},
-    rideMaxSpeedKmh: Float = 0f,
-    rideMaxDutyPercent: Float = 0f,
+    trace: RideTrace,
     gpsSpeedKmh: Float? = null,
     nearbyMap: ru.sodovaya.volty.presentation.root.nearby.NearbyChannelMapState = ru.sodovaya.volty.presentation.root.nearby.NearbyChannelMapState(),
     nearbyVoice: NearbyVoiceView = NearbyVoiceView(),
@@ -184,21 +184,11 @@ internal fun LightRideDashboard(
             status = conversationStatus.takeIf { conversationVisible },
         )
     }
-    val motorTemperatures = remember(state.vehicle?.id) { mutableStateListOf<Float>() }
-    val controllerTemperatures = remember(state.vehicle?.id) { mutableStateListOf<Float>() }
-    val motorCurrents = remember(state.vehicle?.id) { mutableStateListOf<Float>() }
-    val batteryCurrents = remember(state.vehicle?.id) { mutableStateListOf<Float>() }
-    val dutyHistory = remember(state.vehicle?.id) { mutableStateListOf<Float>() }
-
-    LaunchedEffect(state.vehicle?.id, state.motion.timestamp, state.battery.timestamp) {
-        if (state.motion.isConnected || state.battery.isConnected) {
-            appendKnown(motorTemperatures, state.motion.motorTempC.takeIf { state.motion.hasMotorTemp })
-            appendKnown(controllerTemperatures, state.motion.escTempC.takeIf { state.motion.hasEscTemp })
-            appendKnown(motorCurrents, state.motion.motorCurrentA.takeIf { it != 0f || state.motion.hasPower })
-            appendKnown(batteryCurrents, LightDashboardMapper.batteryCurrentA(state.motion, state.battery))
-            appendKnown(dutyHistory, targetTelemetry.dutyPercent)
-        }
-    }
+    val motorTemperatures = trace.motorTemps
+    val controllerTemperatures = trace.controllerTemps
+    val motorCurrents = trace.motorCurrents
+    val batteryCurrents = trace.batteryCurrents
+    val dutyHistory = trace.duty
 
     CompositionLocalProvider(LocalLightHudPalette provides palette) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -215,71 +205,71 @@ internal fun LightRideDashboard(
             )
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 8.dp),
+        ) {
+        val shortLandscape = lightDashboardShortLandscape(maxWidth.value, maxHeight.value)
+        val telemetryColumns = lightTelemetryColumns(maxWidth.value, LocalDensity.current.fontScale)
+        Column(
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LightTopBar(
-                recordingRoute = recordingRoute,
-                name = state.vehicle?.name ?: stringResource(Res.string.no_battery),
-                statusColor = if (state.connection is ru.sodovaya.volty.domain.model.ConnectionState.Connected) LocalLightHudPalette.current.battery else statusColor,
-                onPillClick = component::onPillClicked,
-                onNearby = onOpenNearby,
-                onSettings = component::onOpenSettings,
-                layoutMode = layoutMode,
-            )
-
-            LightTopGraphs(
-                speed = recentSpeeds,
-                duty = dutyHistory,
-                speedPeak = rideMaxSpeedKmh,
-                dutyLabel = LightDashboardMapper.peakCaption(rideMaxDutyPercent, dutyHistory, state.motion),
-                layoutMode = layoutMode,
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(lightGaugeBlockHeight(layoutMode).dp)
-                    .padding(top = lightGaugeBlockTopSpacing(layoutMode).dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .align(Alignment.TopCenter),
-                ) {
-                    Row(
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LightGauge(
-                            // Review M6: a GPS speed is labelled as such here too, as on Classic and Clean.
-                            label = stringResource(Res.string.dashboard_light_speed) +
-                                (if (RideSpeed.reading(state.motion, gpsSpeedKmh)?.source == RideSpeedSource.GPS)
-                                    " · " + stringResource(Res.string.ride_speed_gps_tag) else ""),
-                            readout = readouts.speed,
-                            fraction = (displayedTelemetry.speedKmh?.div(maxSpeedKmh) ?: 0f)
-                                .coerceIn(0f, 1f),
-                            color = LocalLightHudPalette.current.cyan,
-                            layoutMode = layoutMode,
-                            arcSide = LightArcSide.LEFT,
-                            modifier = Modifier.weight(1f),
-                        )
-                        LightGauge(
-                            label = stringResource(Res.string.dashboard_light_duty),
-                            readout = readouts.duty,
-                            fraction = (displayedTelemetry.dutyPercent?.div(100f) ?: 0f)
-                                .coerceIn(0f, 1f),
-                            color = LocalLightHudPalette.current.green,
-                            layoutMode = layoutMode,
-                            arcSide = LightArcSide.RIGHT,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+            if (shortLandscape) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    LightTopBar(
+                        recordingRoute = recordingRoute,
+                        name = state.vehicle?.name ?: stringResource(Res.string.no_battery),
+                        statusColor = if (state.connection is ru.sodovaya.volty.domain.model.ConnectionState.Connected) LocalLightHudPalette.current.battery else statusColor,
+                        onPillClick = component::onPillClicked,
+                        onNearby = onOpenNearby,
+                        onSettings = component::onOpenSettings,
+                        layoutMode = layoutMode,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LightRideActions(onOpenGraph, onOpenBattery, compact = true)
                 }
+                Row(
+                    Modifier.fillMaxWidth().height(80.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LightTopGraphs(
+                        speed = recentSpeeds,
+                        duty = dutyHistory,
+                        speedLabel = trace.speedLabel(state.units),
+                        dutyLabel = trace.dutyLabel(),
+                        layoutMode = layoutMode,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LightGauges(
+                        state, displayedTelemetry, readouts, maxSpeedKmh, gpsSpeedKmh,
+                        LightLayoutMode.COMPACT, Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            } else {
+                LightTopBar(
+                    recordingRoute = recordingRoute,
+                    name = state.vehicle?.name ?: stringResource(Res.string.no_battery),
+                    statusColor = if (state.connection is ru.sodovaya.volty.domain.model.ConnectionState.Connected) LocalLightHudPalette.current.battery else statusColor,
+                    onPillClick = component::onPillClicked,
+                    onNearby = onOpenNearby,
+                    onSettings = component::onOpenSettings,
+                    layoutMode = layoutMode,
+                )
+
+                LightTopGraphs(
+                    speed = recentSpeeds,
+                    duty = dutyHistory,
+                    speedLabel = trace.speedLabel(state.units),
+                    dutyLabel = trace.dutyLabel(),
+                    layoutMode = layoutMode,
+                )
+
+                LightGauges(
+                    state, displayedTelemetry, readouts, maxSpeedKmh, gpsSpeedKmh, layoutMode,
+                    Modifier.fillMaxWidth().height(lightGaugeBlockHeight(layoutMode).dp)
+                        .padding(top = lightGaugeBlockTopSpacing(layoutMode).dp),
+                )
             }
 
             if (navigationSurface == LightNavigationSurface.GUIDANCE_DOCK &&
@@ -323,18 +313,9 @@ internal fun LightRideDashboard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                    LightCircleButton(Icons.Default.ShowChart, "Графики", onClick = onOpenGraph)
-                    ru.sodovaya.volty.presentation.video.RideVideoButton(
-                        fill = LocalLightHudPalette.current.surface,
-                        tint = LocalLightHudPalette.current.text.copy(alpha = 0.85f),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    LightCircleButton(Icons.Default.BatteryFull, "Батарея", onClick = onOpenBattery)
-                }
+            if (!shortLandscape) {
+                LightRideActions(onOpenGraph, onOpenBattery)
+            }
             LightTelemetryStrip(
                 readouts = readouts,
                 motorTemperatures = motorTemperatures,
@@ -342,6 +323,7 @@ internal fun LightRideDashboard(
                 motorCurrents = motorCurrents,
                 batteryCurrents = batteryCurrents,
                 layoutMode = layoutMode,
+                columns = telemetryColumns,
             )
             LightBatteryLine(
                 readout = readouts.batteryVoltage,
@@ -350,6 +332,7 @@ internal fun LightRideDashboard(
                 fraction = LightDashboardMapper.batteryFraction(state.battery),
                 layoutMode = layoutMode,
             )
+        }
         }
 
         if (navigationPanelPlacement == LightNavigationPanelPlacement.MAP_BOTTOM_PANEL &&
@@ -405,7 +388,7 @@ internal fun LightRideDashboard(
             }
         }
 
-        if (faults.isNotEmpty() && navigationSurface != LightNavigationSurface.PLANNER) {
+        if (faults.isNotEmpty() && (navigationSurface != LightNavigationSurface.PLANNER || bannerTone(faults) == BannerTone.ERROR)) {
             RideFaultsBanner(
                 faults = faults,
                 units = state.units,
@@ -490,21 +473,20 @@ private fun LightChannelRideCard(
 private fun LightTopGraphs(
     speed: List<Float>,
     duty: List<Float>,
-    speedPeak: Float,
+    speedLabel: String,
     dutyLabel: String,
     layoutMode: LightLayoutMode,
+    modifier: Modifier = Modifier,
 ) {
     // These labels describe observed samples, not the minimum scale used by
     // the gauges. In particular, a parked vehicle must not claim "max 70".
-    val observedSpeedPeak = speedPeak.takeIf { it.isFinite() && it > 0f }
-        ?: lightGraphPeak(speed).toFloat()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LightTopGraph(
-            label = "max ${observedSpeedPeak.roundToInt()}km/h",
+            label = speedLabel,
             values = speed,
             color = LocalLightHudPalette.current.cyan,
             layoutMode = layoutMode,
@@ -570,9 +552,10 @@ private fun LightTopBar(
     onNearby: () -> Unit,
     onSettings: () -> Unit,
     layoutMode: LightLayoutMode,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -580,6 +563,60 @@ private fun LightTopBar(
         LightVehiclePill(name, layoutMode, onPillClick, Modifier.weight(1f), statusColor = statusColor,
             recordingRoute = recordingRoute)
         LightCircleButton(Icons.Default.Settings, "Настройки", onClick = onSettings)
+    }
+}
+
+@Composable
+private fun LightRideActions(onOpenGraph: () -> Unit, onOpenBattery: () -> Unit, compact: Boolean = false) {
+    Row(
+        modifier = if (compact) Modifier else Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LightCircleButton(Icons.Default.ShowChart, "Графики", onClick = onOpenGraph)
+        ru.sodovaya.volty.presentation.video.RideVideoButton(
+            fill = LocalLightHudPalette.current.surface,
+            tint = LocalLightHudPalette.current.text.copy(alpha = 0.85f),
+        )
+        if (!compact) Spacer(Modifier.weight(1f))
+        LightCircleButton(Icons.Default.BatteryFull, "Батарея", onClick = onOpenBattery)
+    }
+}
+
+@Composable
+private fun LightGauges(
+    state: RideDashboardComponent.State,
+    telemetry: LightTelemetryValues,
+    readouts: LightTelemetryReadouts,
+    maxSpeedKmh: Float,
+    gpsSpeedKmh: Float?,
+    layoutMode: LightLayoutMode,
+    modifier: Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LightGauge(
+            label = stringResource(Res.string.dashboard_light_speed) +
+                (if (RideSpeed.reading(state.motion, gpsSpeedKmh)?.source == RideSpeedSource.GPS)
+                    " · " + stringResource(Res.string.ride_speed_gps_tag) else ""),
+            readout = readouts.speed,
+            fraction = (telemetry.speedKmh?.div(maxSpeedKmh) ?: 0f).coerceIn(0f, 1f),
+            color = LocalLightHudPalette.current.cyan,
+            layoutMode = layoutMode,
+            arcSide = LightArcSide.LEFT,
+            modifier = Modifier.weight(1f),
+        )
+        LightGauge(
+            label = stringResource(Res.string.dashboard_light_duty),
+            readout = readouts.duty,
+            fraction = (telemetry.dutyPercent?.div(100f) ?: 0f).coerceIn(0f, 1f),
+            color = LocalLightHudPalette.current.green,
+            layoutMode = layoutMode,
+            arcSide = LightArcSide.RIGHT,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -665,6 +702,7 @@ private fun LightTelemetryStrip(
     motorCurrents: List<Float>,
     batteryCurrents: List<Float>,
     layoutMode: LightLayoutMode,
+    columns: Int,
 ) {
     val cells = listOf(
         LightMetric(stringResource(Res.string.dashboard_light_motor), readouts.motorTemperature, motorTemperatures, LocalLightHudPalette.current.pink),
@@ -672,19 +710,30 @@ private fun LightTelemetryStrip(
         LightMetric(stringResource(Res.string.dashboard_light_motor_current), readouts.motorCurrent, motorCurrents, LocalLightHudPalette.current.cyan),
         LightMetric(stringResource(Res.string.dashboard_light_battery_current), readouts.batteryCurrent, batteryCurrents, LocalLightHudPalette.current.battery),
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (layoutMode == LightLayoutMode.COMPACT) 3.dp else 6.dp)) {
-        cells.forEach { cell ->
-            Column(
-                modifier = Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        cells.chunked(columns).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (layoutMode == LightLayoutMode.COMPACT) 3.dp else 6.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Text(cell.label.uppercase(), color = cell.color, fontSize = lightHudSp(8.5f, layoutMode), fontWeight = FontWeight.Bold, maxLines = 1)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(cell.readout.value, color = LocalLightHudPalette.current.text, fontFamily = FontFamily.Monospace, fontSize = lightHudSp(16f, layoutMode), fontWeight = FontWeight.SemiBold)
-                    if (cell.readout.unit.isNotEmpty()) Text(" ${cell.readout.unit}", color = LocalLightHudPalette.current.muted, fontSize = lightHudSp(9.5f, layoutMode), fontWeight = FontWeight.SemiBold)
+                row.forEach { cell ->
+                    Column(
+                        modifier = Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            cell.label.uppercase(), color = cell.color, fontSize = lightHudSp(8.5f, layoutMode),
+                            fontWeight = FontWeight.Bold, maxLines = 2,
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(cell.readout.value, color = LocalLightHudPalette.current.text, fontFamily = FontFamily.Monospace, fontSize = lightHudSp(16f, layoutMode), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (cell.readout.unit.isNotEmpty()) Text(" ${cell.readout.unit}", color = LocalLightHudPalette.current.muted, fontSize = lightHudSp(9.5f, layoutMode), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        if (cell.history.size >= 2) SparklineGraph(cell.history, color = cell.color, modifier = Modifier.fillMaxWidth().height(18.dp))
+                        else Spacer(Modifier.height(18.dp))
+                    }
                 }
-                if (cell.history.size >= 2) SparklineGraph(cell.history, color = cell.color, modifier = Modifier.fillMaxWidth().height(18.dp))
-                else Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -729,14 +778,6 @@ private fun LightBatteryLine(readout: LightReadout, soc: LightReadout, line: Lig
 private fun LightMapFallback() {
     val background = Color(ru.sodovaya.volty.presentation.map.LocalVoltyMapPalette.current.background)
     Box(Modifier.fillMaxSize().background(background))
-}
-
-private const val MAX_HISTORY_POINTS = 40
-
-private fun appendKnown(target: MutableList<Float>, value: Float?) {
-    if (value == null || !value.isFinite()) return
-    target += value
-    while (target.size > MAX_HISTORY_POINTS) target.removeAt(0)
 }
 
 /**

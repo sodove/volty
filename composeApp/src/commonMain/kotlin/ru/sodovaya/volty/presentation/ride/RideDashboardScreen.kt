@@ -35,10 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -177,41 +173,15 @@ fun RideDashboardScreen(
     val motion = state.motion
     val units = state.units
 
-    // Session-local trackers, not part of RideDashboardComponent.State: keyed
-    // on the vehicle id so switching vehicles starts each one fresh, without the
-    // component needing to know about per-screen presentation history. Every
-    // update below lives in a LaunchedEffect keyed on the incoming sample rather
-    // than mutating state directly during composition.
-    var sessionMaxSpeedKmh by remember(vehicle?.id) { mutableStateOf(0f) }
-    var sessionMaxDutyPercent by remember(vehicle?.id) { mutableStateOf(0f) }
-    val displayedSpeedKmh = LightDashboardMapper.speedKmh(motion, gpsSpeedKmh)
-    LaunchedEffect(vehicle?.id, motion.timestamp, gpsSpeedKmh) {
-        if (displayedSpeedKmh != null && displayedSpeedKmh > sessionMaxSpeedKmh) {
-            sessionMaxSpeedKmh = displayedSpeedKmh
-        }
-        MotionReadings.dutyPercent(motion)?.takeIf { motion.isConnected && it.isFinite() }?.let { duty ->
-            if (duty > sessionMaxDutyPercent) sessionMaxDutyPercent = duty
+    val history by component.traces.state.collectAsState()
+    val trace = history.takeIf { it.vehicleId == vehicle?.id } ?: RideTrace()
+    LaunchedEffect(vehicle?.id, gpsSpeedKmh, history.vehicleId) {
+        if (vehicle != null && gpsSpeedKmh != null && !RideSpeed.controllerSpeedKnown(motion)) {
+            component.traces.addGps(vehicle.id, gpsSpeedKmh)
         }
     }
-    // Never zero: the hero always has at least a 70 km/h scale to draw against.
-    val vehicleMaxSpeed = max(70f, ceil(sessionMaxSpeedKmh / 10f) * 10f)
-
-    // Classic's Current and Power dials no longer scale from a session tracker HERE. Their range is
-    // learned per VEHICLE and persisted (`G §9.2`), which needs a spike guard and a database write —
-    // neither of which is provable inside a LaunchedEffect (Task 6's ledger). Both now arrive
-    // already quantised, on the state, from DefaultRideDashboardComponent: state.currentRangeA /
-    // state.powerRangeW. The screen is a renderer.
-    //
-    // The speed tracker above stays where it is: its scale is per-session by design and Part B
-    // §15.3 item 1 already tracks lifting it out.
-
-    val recentSpeeds = remember(vehicle?.id) { mutableStateListOf<Float>() }
-    LaunchedEffect(vehicle?.id, motion.timestamp, gpsSpeedKmh) {
-        if (displayedSpeedKmh != null) {
-            recentSpeeds.add(displayedSpeedKmh)
-            while (recentSpeeds.size > SPARKLINE_MAX_POINTS) recentSpeeds.removeAt(0)
-        }
-    }
+    val vehicleMaxSpeed = max(70f, ceil((trace.maxSpeed ?: 0f) / 10f) * 10f)
+    val recentSpeeds = trace.speed
 
     BoxWithConstraints(
         modifier = Modifier
@@ -300,6 +270,8 @@ fun RideDashboardScreen(
 
             when (state.style) {
                 DashboardStyle.CLEAN -> {
+                    // Nearby is already available in the bottom tab bar on Clean.
+                    RideDashboardActions(onOpenGraph = component::onOpenGraph)
                     if (layoutMode == ResponsiveLayoutMode.WIDE) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -353,13 +325,12 @@ fun RideDashboardScreen(
                     faults = state.faults,
                     statusColor = statusColor,
                     mapLayer = mapLayer,
-                    onOpenBattery = onOpenBattery,
+                    onOpenBattery = if (state.connection is ConnectionState.Connected) onOpenBattery else component::onPillClicked,
                     onOpenNearby = onOpenNearby,
                     onOpenGroupMap = onOpenGroupMap,
                     onRecenterMap = onRecenterMap,
                     onOpenGraph = component::onOpenGraph,
-                    rideMaxSpeedKmh = sessionMaxSpeedKmh,
-                    rideMaxDutyPercent = sessionMaxDutyPercent,
+                    trace = trace,
                     gpsSpeedKmh = gpsSpeedKmh,
                     nearbyMap = nearbyMap,
                     nearbyVoice = nearbyVoice,
@@ -371,7 +342,7 @@ fun RideDashboardScreen(
             }
 
         if (state.style != DashboardStyle.LIGHT) {
-            RideDashboardActions(onOpenNearby = onOpenNearby, onOpenGraph = component::onOpenGraph)
+            if (state.style == DashboardStyle.CLASSIC) RideDashboardActions(onOpenNearby = onOpenNearby, onOpenGraph = component::onOpenGraph)
 
             OdometerStrip(motion = motion, units = units, uptimeSeconds = state.uptimeSeconds)
             TelemetryRateReadout(state)
@@ -392,7 +363,7 @@ fun RideDashboardScreen(
 }
 
 @Composable
-private fun RideDashboardActions(onOpenNearby: () -> Unit, onOpenGraph: () -> Unit) {
+private fun RideDashboardActions(onOpenNearby: (() -> Unit)? = null, onOpenGraph: () -> Unit) {
     val openCamera = rememberRideVideoOpener()
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
@@ -405,12 +376,14 @@ private fun RideDashboardActions(onOpenNearby: () -> Unit, onOpenGraph: () -> Un
                 onClick = openCamera,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
-            RideDashboardAction(
-                icon = Icons.Default.Groups,
-                label = stringResource(Res.string.tab_nearby),
-                onClick = onOpenNearby,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            if (onOpenNearby != null) {
+                RideDashboardAction(
+                    icon = Icons.Default.Groups,
+                    label = stringResource(Res.string.tab_nearby),
+                    onClick = onOpenNearby,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
             RideDashboardAction(
                 icon = Icons.Default.ShowChart,
                 label = stringResource(Res.string.tab_graph),
@@ -544,8 +517,6 @@ private fun TelemetryRateReadout(state: RideDashboardComponent.State) {
     )
 }
 
-private const val SPARKLINE_MAX_POINTS = 40
-
 /** Shared severity->colour mapping, reused by [ClassicRideCluster] so both renderers agree. */
 @Composable
 internal fun severityColor(level: DutyLevel): Color = when (level) {
@@ -607,7 +578,7 @@ private fun RideHero(
                 speedColor = MaterialTheme.colorScheme.primary,
                 secondaryColor = secondaryColor,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(250.dp)
+                modifier = Modifier.size(220.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(

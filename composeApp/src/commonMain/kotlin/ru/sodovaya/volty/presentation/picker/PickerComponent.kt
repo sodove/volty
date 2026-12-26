@@ -10,6 +10,9 @@ import ru.sodovaya.volty.domain.model.DemoProfile
 import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.domain.model.bmsTypeOrNull
 import ru.sodovaya.volty.domain.model.isGuest
+import ru.sodovaya.volty.presentation.vehicle.asSnapshot
+import ru.sodovaya.volty.presentation.vehicle.VehicleBatterySnapshot
+import ru.sodovaya.volty.domain.model.GUEST_VEHICLE_ID_PREFIX
 import ru.sodovaya.volty.domain.model.pickedControllerVehicle
 import ru.sodovaya.volty.domain.model.primaryAddress
 import ru.sodovaya.volty.domain.model.primaryController
@@ -45,6 +48,7 @@ import kotlin.time.ExperimentalTime
 interface PickerComponent {
     val state: StateFlow<State>
     fun onConnectKnown(vehicle: Vehicle)
+    fun onRetryScan()
     fun onToggleShowAll()
     fun onToggleUnnamedDevices()
     fun onDeviceTapped(device: DiscoveredDevice)
@@ -65,9 +69,11 @@ interface PickerComponent {
         /** Every saved vehicle; those not in [myInRange] are offered for an offline look. */
         val saved: List<Vehicle> = emptyList(),
         val savedLoaded: Boolean = false,
+        val scanAttempt: Int = 0,
         /** Newest recorded ride of each saved vehicle, for the garage; absent while loading or never ridden. */
         val glances: Map<String, VehicleGlance> = emptyMap(),
         val glancesLoaded: Boolean = false,
+        val batteries: Map<String, List<VehicleBatterySnapshot>> = emptyMap(),
         val otherNearby: List<DiscoveredDevice> = emptyList(),   // detected (bmsType != null)
         val otherDevices: List<DiscoveredDevice> = emptyList(),  // undetected (bmsType == null)
         val showAll: Boolean = false,
@@ -92,6 +98,7 @@ class DefaultPickerComponent(
     private val onCancelled: () -> Unit,
     private val onOpenSavedRequested: (VehicleOverviewSeed) -> Unit = {},
     private val onConnectSavedRequested: (vehicleId: String) -> Unit = {},
+    memory: StateFlow<ru.sodovaya.volty.data.prefs.VehicleMemory>? = null,
     private val loadGlances: (suspend (Set<String>) -> Map<String, VehicleGlance>)? = null
 ) : PickerComponent, ComponentContext by componentContext {
 
@@ -107,6 +114,12 @@ class DefaultPickerComponent(
     init {
         lifecycle.doOnDestroy { scope.coroutineContext[Job]?.cancel() }
         scope.launch { observeSavedVehicles() }
+        if (mode == "cold" && memory != null) scope.launch {
+            memory.map { it.batteries }.distinctUntilChanged().collect { snapshots ->
+                val batteries = snapshots.mapValues { (_, rows) -> rows.map { it.asSnapshot() } }
+                _state.update { it.copy(batteries = batteries) }
+            }
+        }
         loadGlances?.let { load ->
             scope.launch {
                 state.filter { it.savedLoaded }
@@ -223,6 +236,23 @@ class DefaultPickerComponent(
                 connectedSeedAddress = nextSeedAddress
             }
         }
+        resumeScanning()
+    }
+
+    private fun connectionFailed(result: Result<Unit>) {
+        _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message ?: "Connection failed") }
+        resumeScanning()
+    }
+
+    override fun onRetryScan() {
+        if (state.value.connecting != null) return
+        _state.update { it.copy(error = null) }
+        resumeScanning()
+    }
+
+    private fun resumeScanning() {
+        scanJob?.cancel()
+        _state.update { it.copy(scanAttempt = it.scanAttempt + 1) }
         scanJob = scope.launch {
             bmsRepository.scanAll().collect { hit ->
                 val matched = savedByAddress[hit.address]
@@ -279,7 +309,7 @@ class DefaultPickerComponent(
             scanJob?.cancel()
             val result = bmsRepository.connect(vehicle)
             if (result.isSuccess) onConnectedKnown()
-            else _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message) }
+            else connectionFailed(result)
         }
     }
 
@@ -314,24 +344,14 @@ class DefaultPickerComponent(
      * order, so a controller vehicle is created and rolled back exactly like a
      * battery one and there is only one creation sequence to reason about.
      *
-     * Two deliberate differences from the battery branch, both forced:
-     *
-     * 1. No `mode == "add"` fork. [BmsRepository.connectGuest] takes a
-     *    [BmsType] and `buildGuestVehicle` always produces a one-PACK guest, so
-     *    there is no unpersisted way to talk to a controller at all. Rather
-     *    than leave the default ("cold") picker — the app's own entry point —
-     *    with a dead tap, a Controller pick always creates. That is also the
-     *    outcome the user asked for: they named the device's type, and the very
-     *    next screen is its edit form.
-     * 2. The connect goes through [connectController], which refuses a
-     *    controller kind with no protocol behind it and shields the rollback
-     *    from an escaping throw.
+     * Retraction: guest controller picks now carry a transient full vehicle to connect().
+     * Only the cold/add paths persist a row and open its editor.
      */
     private fun connectWithControllerType(device: DiscoveredDevice, type: ControllerType) {
         scope.launch {
             _state.update { it.copy(typePickerFor = null, connecting = device.address, error = null) }
             scanJob?.cancel()
-            vehicleRepository.rememberDeviceType(
+            if (mode != "guest") vehicleRepository.rememberDeviceType(
                 DeviceTypeMemory(address = device.address, controllerType = type)
             )
             // The SHAPE is the model layer's decision, not this screen's: a
@@ -339,7 +359,7 @@ class DefaultPickerComponent(
             // a stored pack, everything else is controller-only. See
             // [pickedControllerVehicle].
             val v = pickedControllerVehicle(
-                id = newVehicleId(),
+                id = if (mode == "guest") GUEST_VEHICLE_ID_PREFIX + device.address else newVehicleId(),
                 // Named after the controller kind, not "BMS", when the device
                 // advertises no name of its own.
                 name = device.name ?: "${type.label} ${device.address.takeLast(4)}",
@@ -349,14 +369,15 @@ class DefaultPickerComponent(
                 chemistry = Chemistry.LI_ION_NMC,
                 createdAt = Clock.System.now()
             )
-            vehicleRepository.upsert(v)
+            if (!v.isGuest) vehicleRepository.upsert(v)
             val result = connectController(v, type)
-            if (result.isSuccess) onConnectedForEdit(v.id)
-            else {
+            if (result.isSuccess) {
+                if (v.isGuest) onConnectedGuestNoSave() else onConnectedForEdit(v.id)
+            } else {
                 // Same rollback as the battery branch: a connect that never
                 // came up must not leave a row behind in the vehicle list.
-                vehicleRepository.delete(v.id)
-                _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message) }
+                if (!v.isGuest) vehicleRepository.delete(v.id)
+                connectionFailed(result)
             }
         }
     }
@@ -401,7 +422,7 @@ class DefaultPickerComponent(
         scope.launch {
             _state.update { it.copy(typePickerFor = null, connecting = device.address, error = null) }
             scanJob?.cancel()
-            vehicleRepository.rememberDeviceType(
+            if (mode != "guest") vehicleRepository.rememberDeviceType(
                 DeviceTypeMemory(address = device.address, bmsType = type)
             )
             if (mode == "add") {
@@ -419,12 +440,12 @@ class DefaultPickerComponent(
                 if (result.isSuccess) onConnectedForEdit(v.id)
                 else {
                     vehicleRepository.delete(v.id)
-                    _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message) }
+                    connectionFailed(result)
                 }
             } else {
                 val result = bmsRepository.connectGuest(device.address, type)
                 if (result.isSuccess) onConnectedGuestNoSave()
-                else _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message) }
+                else connectionFailed(result)
             }
         }
     }
@@ -437,7 +458,7 @@ class DefaultPickerComponent(
             scanJob?.cancel()
             val result = bmsRepository.connectDemo(profile)
             if (result.isSuccess) onDemoConnected()
-            else _state.update { it.copy(connecting = null, error = result.exceptionOrNull()?.message) }
+            else connectionFailed(result)
         }
     }
 

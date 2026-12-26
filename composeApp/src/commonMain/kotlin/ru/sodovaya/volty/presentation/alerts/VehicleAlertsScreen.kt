@@ -1,5 +1,6 @@
 package ru.sodovaya.volty.presentation.alerts
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +50,10 @@ import ru.sodovaya.volty.domain.audio.AlertSoundKind
 import ru.sodovaya.volty.domain.audio.MAX_ALERT_GAIN_DB
 import ru.sodovaya.volty.presentation.alerts.BatteryAlertDraft
 import volty.composeapp.generated.resources.Res
+import volty.composeapp.generated.resources.settings_alerts_global_title
+import volty.composeapp.generated.resources.settings_alerts_global_hint
+import volty.composeapp.generated.resources.settings_alerts_vehicle_title
+import volty.composeapp.generated.resources.settings_alerts_vehicle_hint
 import volty.composeapp.generated.resources.action_cancel
 import volty.composeapp.generated.resources.alert_duty_estimated_caption
 import volty.composeapp.generated.resources.alerts_add_level
@@ -160,7 +166,10 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
 
             // --- Global modalities (F §4). Applied on the spot, not on Save:
             // a rider reaching for "tone off" mid-alarm means now.
-            SectionLabel(stringResource(Res.string.alerts_section_sound))
+            AlertSettingsHeading(
+                title = stringResource(Res.string.settings_alerts_global_title),
+                hint = stringResource(Res.string.settings_alerts_global_hint),
+            )
             SwitchRow(
                 label = stringResource(Res.string.alerts_master),
                 subtitle = stringResource(Res.string.alerts_master_subtitle),
@@ -236,8 +245,33 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
                 )
             }
 
+            // --- "Проверить сигнал" (F §11): the tone curve is not settled on
+            // paper, so the rider judges it by ear on a real phone.
+            SectionLabel(stringResource(Res.string.alerts_preview))
+            Caption(stringResource(Res.string.alerts_preview_subtitle))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.previewLevels.forEach { level ->
+                    OutlinedButton(
+                        onClick = { component.onPreview(level) },
+                        // canPreview, not alarmEnabled: with the master on but
+                        // tone and vibration both off the preview provably makes
+                        // no sound, and a live button that does nothing reads as
+                        // a broken alarm. The component owns that decision.
+                        enabled = state.canPreview
+                    ) { Text(stringResource(Res.string.alerts_preview_level, level)) }
+                }
+            }
+
             HorizontalDivider()
 
+            AlertSettingsHeading(
+                title = stringResource(Res.string.settings_alerts_vehicle_title),
+                hint = stringResource(Res.string.settings_alerts_vehicle_hint),
+            )
             SectionLabel(stringResource(Res.string.alerts_battery_section))
             BatteryAlertRow(
                 label = stringResource(Res.string.alerts_battery_cell_high),
@@ -312,27 +346,6 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
 
             HorizontalDivider()
 
-            // --- "Проверить сигнал" (F §11): the tone curve is not settled on
-            // paper, so the rider judges it by ear on a real phone.
-            SectionLabel(stringResource(Res.string.alerts_preview))
-            Caption(stringResource(Res.string.alerts_preview_subtitle))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                state.previewLevels.forEach { level ->
-                    OutlinedButton(
-                        onClick = { component.onPreview(level) },
-                        // canPreview, not alarmEnabled: with the master on but
-                        // tone and vibration both off the preview provably makes
-                        // no sound, and a live button that does nothing reads as
-                        // a broken alarm. The component owns that decision.
-                        enabled = state.canPreview
-                    ) { Text(stringResource(Res.string.alerts_preview_level, level)) }
-                }
-            }
-
             HorizontalDivider()
 
             SectionLabel(stringResource(Res.string.alerts_notify_section))
@@ -390,6 +403,19 @@ fun VehicleAlertsScreen(component: VehicleAlertsComponent) {
                 text = { Text(stringResource(Res.string.alerts_discard_text)) }
             )
         }
+    }
+}
+
+@Composable
+private fun AlertSettingsHeading(title: String, hint: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 

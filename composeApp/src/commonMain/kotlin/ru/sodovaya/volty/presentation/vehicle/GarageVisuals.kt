@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.cos
 import org.jetbrains.compose.resources.stringResource
 import ru.sodovaya.volty.presentation.history.HistoryTotal
@@ -94,6 +97,16 @@ internal fun whenText(epochMillis: Long, nowMillis: Long): String {
         is GarageWhen.DaysAgo -> stringResource(Res.string.when_days_ago, w.days)
         is GarageWhen.Date -> "${w.day.toString().padStart(2, '0')}.${w.month.toString().padStart(2, '0')}"
     }
+}
+
+/** Older garage dates normally omit the time. A connection is a point in time. */
+@Composable
+internal fun connectionTime(epochMillis: Long, now: Long): String {
+    val date = garageWhen(epochMillis, now)
+    val day = whenText(epochMillis, now)
+    if (date is GarageWhen.Today || date is GarageWhen.Yesterday) return day
+    val time = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return "$day, ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
 }
 
 /** A sketch of the recorded track, fitted to the box with longitude shrunk by latitude. */

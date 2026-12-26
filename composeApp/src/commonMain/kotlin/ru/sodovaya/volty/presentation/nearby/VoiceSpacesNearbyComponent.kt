@@ -12,7 +12,7 @@ import ru.sodovaya.volty.domain.nearby.community.invitationDraftId
 
 enum class NearbyAuthMode { LOGIN, REGISTER }
 enum class NearbyShellSection { SERVERS, FRIENDS, PROFILE }
-enum class NearbyShellError { INVALID_FORM, INVALID_CREDENTIALS, UNAUTHORIZED, FORBIDDEN, CONFLICT, RATE_LIMITED, UNAVAILABLE, DELETE_OFFLINE, DELETE_FAILED }
+enum class NearbyShellError { INVALID_FORM, INVALID_RECOVERY_EMAIL, INVALID_CREDENTIALS, UNAUTHORIZED, FORBIDDEN, CONFLICT, RATE_LIMITED, UNAVAILABLE, DELETE_OFFLINE, DELETE_FAILED }
 data class NearbyAuthDraft(val mode: NearbyAuthMode=NearbyAuthMode.LOGIN,
     val email: String="",val password: String="",val displayName: String="",val recoveryRequested: Boolean=false) {
     override fun toString()="NearbyAuthDraft(mode=$mode, email=$email, password=<redacted>, displayName=$displayName)"
@@ -115,7 +115,7 @@ class DefaultVoiceSpacesNearbyComponent(componentContext: ComponentContext,paren
         if(!enabled() || form.value.busy || repository.session.value!=SocialSession.LoggedOut ||
             repository.authenticatedAccount.value!=null) return
         val email=form.value.auth.email.trim()
-        if(!Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(email)) {form.update {it.copy(error=NearbyShellError.INVALID_FORM)};return}
+        if(!Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(email)) {form.update {it.copy(error=NearbyShellError.INVALID_RECOVERY_EMAIL)};return}
         form.update {it.copy(auth=it.auth.copy(recoveryRequested=false))}
         command(null,onSuccess={
             if(repository.session.value==SocialSession.LoggedOut && repository.authenticatedAccount.value==null)

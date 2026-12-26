@@ -9,12 +9,14 @@ import com.arkivanov.decompose.router.stack.navigate
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -140,6 +142,7 @@ class SetupWizardComponentTest {
         val battery = (c.stack.value.active.instance as SetupWizardComponent.Child.Battery).component
         battery.onNoBattery()
         assertIs<SetupWizardComponent.Child.Battery>(c.stack.value.active.instance)
+        battery.onNext()
         assertTrue(c.state.value.advanceBlocked, "an empty draft cannot reach a Save screen")
 
         battery.onAddScannedDevice(
@@ -279,16 +282,21 @@ class SetupWizardComponentTest {
         )
         controllers.onNext()
 
-        (c.stack.value.active.instance as SetupWizardComponent.Child.Battery).component.onNoBattery()
+        val battery = (c.stack.value.active.instance as SetupWizardComponent.Child.Battery).component
+        battery.onChooseExit(BatteryExit.FROM_CONTROLLER)
+        assertTrue(c.state.value.draft.toControllers().single().providesDerivedBattery)
+        assertTrue(c.state.value.canChooseNoBattery)
+        battery.onNoBattery()
 
         assertIs<SetupWizardComponent.Child.Review>(c.stack.value.active.instance)
         assertEquals(1, c.state.value.draft.controllers.size)
         assertEquals(emptyList(), c.state.value.draft.packs)
+        assertFalse(c.state.value.draft.toControllers().single().providesDerivedBattery)
         assertFalse(validate(c.state.value.draft).any { it.blocking })
     }
 
     @Test
-    fun `no battery explicitly disables derived battery and removes physical packs`() = runTest {
+    fun `no battery cannot remove an existing physical pack`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val initial = VehicleDraft()
             .addController(ControllerType.VESC, "VE:01", "VESC")
@@ -299,15 +307,52 @@ class SetupWizardComponentTest {
         (c.stack.value.active.instance as SetupWizardComponent.Child.Controllers)
             .component.onNext()
 
-        (c.stack.value.active.instance as SetupWizardComponent.Child.Battery)
-            .component.onNoBattery()
-
+        val battery = (c.stack.value.active.instance as SetupWizardComponent.Child.Battery).component
+        assertFalse(c.state.value.canChooseNoBattery)
+        battery.onNoBattery()
+        assertIs<SetupWizardComponent.Child.Battery>(c.stack.value.active.instance)
+        assertEquals(initial, c.state.value.draft)
+        battery.onNext()
         assertIs<SetupWizardComponent.Child.Review>(c.stack.value.active.instance)
-        assertEquals(emptyList(), c.state.value.draft.packs)
-        assertFalse(
-            c.state.value.draft.toControllers().single().providesDerivedBattery,
-            "no battery must be structurally different from derive-from-controller"
-        )
+        assertEquals(initial.packs, c.state.value.draft.packs)
+    }
+
+    @Test
+    fun `no battery cannot erase the only source when there is no controller`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val initial = VehicleDraft().addPack(BmsType.ANT_BMS, "AN:01", "ANT")
+        val c = component(initialDraft = initial)
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
+        (active(c) as SetupWizardComponent.Child.Controllers).component.onNext()
+        val battery = (active(c) as SetupWizardComponent.Child.Battery).component
+        assertFalse(c.state.value.canChooseNoBattery)
+        battery.onNoBattery()
+        assertEquals(initial, c.state.value.draft)
+        assertIs<SetupWizardComponent.Child.Battery>(active(c))
+        battery.onNext()
+        assertIs<SetupWizardComponent.Child.Review>(active(c))
+    }
+
+    @Test
+    fun `retry on controller and battery steps restarts discovery`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var scans = 0
+        val c = component(scan = flow { scans++; awaitCancellation() })
+        (active(c) as SetupWizardComponent.Child.Mode).component.onAdvanced()
+        runCurrent()
+        val controllers = (active(c) as SetupWizardComponent.Child.Controllers).component
+        assertEquals(1, scans)
+        controllers.onRetryScan()
+        runCurrent()
+        assertEquals(2, scans)
+        controllers.onNext()
+        val battery = (active(c) as SetupWizardComponent.Child.Battery).component
+        battery.onChooseExit(BatteryExit.OWN_BMS)
+        runCurrent()
+        assertEquals(3, scans)
+        battery.onRetryScan()
+        runCurrent()
+        assertEquals(4, scans)
     }
 
     @Test

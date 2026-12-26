@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_starting">Starting…</string>
+    <string name="live_disconnected">Disconnected</string>
+    <string name="live_silence">Silence</string>
+    <string name="live_silenced">Silenced</string>
+    <string name="live_disconnect">Disconnect</string>
+    <string name="live_alarm_silenced_note">alarm silenced</string>
+    <string name="live_eta_unknown">Full in —</string>
+    <string name="live_eta_under_minute">Full in ≈ &lt;1 min</string>
+    <string name="live_eta_minutes">Full in ≈ %1$d min</string>
+    <string name="live_eta_hours_minutes">Full in ≈ %1$d h %2$d min</string>
+</resources>

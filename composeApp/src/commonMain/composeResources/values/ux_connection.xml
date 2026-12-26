@@ -1,0 +1,10 @@
+<resources>
+    <string name="ux_missing_device">Device not found. Make sure it is on and nearby.</string>
+    <string name="ux_missing_vehicle">This vehicle is no longer in the garage.</string>
+    <string name="ux_failed">Check Bluetooth and try again.</string>
+    <string name="ux_no_devices">No devices found yet. Check that the device is on.</string>
+    <string name="ux_connected_at">Connected %1$s</string>
+    <string name="ux_event_log">Event log</string>
+    <string name="ux_empty_log">No notifications for this vehicle yet.</string>
+    <string name="ux_open_ride">Show on chart</string>
+</resources>

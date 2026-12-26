@@ -7,7 +7,7 @@
     <string name="welcome_subtitle">Мониторинг транспорта по Bluetooth. Выберите транспорт, чтобы начать.</string>
     <string name="welcome_add_battery">+ Добавить транспорт</string>
     <string name="welcome_quick_connect">⚡ Быстрое подключение (гость)</string>
-    <string name="welcome_try_demo">Попробовать демо</string>
+    <string name="welcome_try_demo">Демо: самокат</string>
     <string name="welcome_try_demo_wheel">Демо: моноколесо</string>
 
     <!-- Permissions -->
@@ -24,7 +24,7 @@
     <string name="scanning_skip">Пропустить → список устройств</string>
 
     <!-- AutoConnect -->
-    <string name="autoconnect_found">%1$s найдена</string>
+    <string name="autoconnect_found">Подключение к %1$s</string>
     <string name="autoconnect_in_seconds">Автоподключение через %1$d секунд.</string>
     <string name="autoconnect_in_second">Автоподключение через %1$d секунду.</string>
     <string name="autoconnect_connect_now">Подключить сейчас</string>
@@ -40,7 +40,7 @@
     <string name="picker_guest_title">Быстрое подключение</string>
     <string name="picker_cold_title">Выбор транспорта</string>
     <string name="picker_guest_subtitle">Гостевой режим — не сохраняется</string>
-    <string name="picker_found_nearby">найдено %1$d рядом</string>
+    <string name="picker_found_nearby">Найдено рядом · %1$d</string>
     <string name="picker_my_in_range">Мой транспорт · рядом</string>
     <string name="picker_my_away">Мой транспорт · не рядом</string>
     <string name="picker_my_away_hint">Открыть последние данные без подключения</string>
@@ -87,9 +87,9 @@
     <string name="picker_other_nearby">Другие BMS рядом</string>
     <string name="picker_detected">BMS обнаружено</string>
     <string name="picker_add_new">+ Добавить новый транспорт</string>
-    <string name="picker_add_advanced">Открыть сложный конструктор</string>
-    <string name="picker_try_demo">Демо-режим</string>
-    <string name="picker_try_demo_wheel">Демо-режим: моноколесо</string>
+    <string name="picker_add_advanced">Настроить несколько устройств</string>
+    <string name="picker_try_demo">Демо: самокат</string>
+    <string name="picker_try_demo_wheel">Демо: моноколесо</string>
     <string name="picker_scanning">Сканирование…</string>
     <string name="picker_error">Ошибка: %1$s</string>
     <string name="picker_other_devices">Другие Bluetooth-устройства (%1$d)</string>
@@ -325,7 +325,7 @@
     <string name="vehicle_notify_charge_complete">Уведомлять о завершении заряда</string>
     <string name="vehicle_notify_charge_complete_caption">Уведомлять при достижении 100% и остановке зарядного тока.</string>
     <string name="vehicle_notify_disconnect">Уведомлять о неожиданном разрыве</string>
-    <string name="vehicle_notify_disconnect_caption">Настройка сохранена для будущего различения разрыва; ручное отключение не уведомляется.</string>
+    <string name="vehicle_notify_disconnect_caption">Один раз при потере связи с устройством. При ручном отключении уведомления нет.</string>
     <string name="vehicle_field_pole_pairs">Пар полюсов</string>
     <string name="vehicle_field_wheel_diameter">Диаметр колеса (мм)</string>
     <string name="vehicle_field_gear_ratio">Передаточное число</string>
@@ -506,15 +506,15 @@
     <string name="alerts_open_subtitle">Пороги, уровни, звук и вибрация</string>
     <string name="alerts_section_sound">Звук</string>
     <string name="alerts_master">Звуковой сигнал</string>
-    <string name="alerts_master_subtitle">Выключено — не будет ни звука, ни вибрации. Эти три переключателя применяются сразу, без «Сохранить».</string>
+    <string name="alerts_master_subtitle">Выключено — не будет ни звука, ни вибрации.</string>
     <string name="alerts_tone">Тональный сигнал</string>
     <string name="alerts_vibration">Вибрация</string>
     <string name="alerts_music_mode">Музыка во время сигнала</string>
-    <string name="alerts_music_mode_subtitle">Выберите, что делать с музыкой при звуковом алерте. Настройка применяется сразу.</string>
+    <string name="alerts_music_mode_subtitle">Выберите, что делать с музыкой при звуковом алерте.</string>
     <string name="alerts_music_mode_duck">Приглушать музыку</string>
     <string name="alerts_music_mode_overlay">Пищать поверх музыки</string>
     <string name="alerts_sound_kind">Звук алерта</string>
-    <string name="alerts_sound_kind_subtitle">Каким потоком звучат алерты. Подсказка навигатора приглушает музыку, а не заглушает её. Настройка применяется сразу.</string>
+    <string name="alerts_sound_kind_subtitle">Каким потоком звучат алерты. Подсказка навигатора приглушает музыку, а не заглушает её.</string>
     <string name="alerts_sound_kind_navigation">Как подсказка навигатора</string>
     <string name="alerts_sound_kind_alarm">Как будильник</string>
     <string name="alerts_gain">Громкость алертов</string>
@@ -562,9 +562,9 @@
     <!-- Мастер первой настройки (часть L) -->
     <string name="wizard_new_vehicle">Новый транспорт</string>
     <string name="wizard_mode_title">Выберите конструктор</string>
-    <string name="wizard_simple">Простой</string>
+    <string name="wizard_simple">Быстрое подключение</string>
     <string name="wizard_simple_hint">Найдите контроллер или батарею по Bluetooth и подключитесь.</string>
-    <string name="wizard_advanced">Сложный</string>
+    <string name="wizard_advanced">Несколько устройств</string>
     <string name="wizard_advanced_hint">Соберите схему с несколькими контроллерами, батареями или устройствами на шине CAN.</string>
     <string name="wizard_manual_setup">Настроить вручную</string>
     <string name="wizard_archetype_wheel">Моноколесо</string>

@@ -10,6 +10,8 @@ import ru.sodovaya.volty.domain.model.Vehicle
 import ru.sodovaya.volty.domain.repository.BmsRepository
 import ru.sodovaya.volty.domain.repository.VehicleRepository
 import ru.sodovaya.volty.domain.stats.BmsReadings
+import ru.sodovaya.volty.domain.model.cellCountOrNull
+import ru.sodovaya.volty.presentation.common.displayedCellSpreadMv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,6 +79,9 @@ interface DashboardComponent {
          * all, keeping the dashboard pixel-identical to the single-pack layout.
          */
         val showBranches: Boolean get() = packs.size > 1
+        val numberedCells: Boolean get() = canNumberCells(
+            data, vehicle?.cellCountOrNull, showBranches || isPartial || (vehicle?.packs?.size ?: 0) > 1
+        )
     }
 }
 
@@ -92,14 +97,15 @@ class DefaultDashboardComponent(
     private val onOpenSettings: () -> Unit,
     private val onOpenAddBattery: () -> Unit,
     private val onOpenPackDetail: (packIndex: Int) -> Unit,
-    private val onDisconnectRequested: () -> Unit
+    private val onDisconnectRequested: () -> Unit,
+    private val onSwitchRequested: ((String) -> Unit)? = null,
 ) : DashboardComponent, ComponentContext by componentContext {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val _state: MutableStateFlow<DashboardComponent.State> = run {
         val initialData = bmsRepository.activeData.value
         val initialVehicle = bmsRepository.activeVehicle.value
-        val initialMotion = bmsRepository.activeVehicleData.value.motion
+        val initialSnapshot = bmsRepository.activeVehicleData.value
         val cells = initialData.cellVoltages
         val minV = if (cells.isEmpty()) 0f else cells.min()
         val maxV = if (cells.isEmpty()) 0f else cells.max()
@@ -110,10 +116,12 @@ class DefaultDashboardComponent(
             DashboardComponent.State(
                 data = initialData,
                 vehicle = initialVehicle,
-                motion = initialMotion,
+                motion = initialSnapshot.motion,
+                packs = initialSnapshot.packs,
+                isPartial = initialSnapshot.isPartial,
                 cellsMinV = minV,
                 cellsMaxV = maxV,
-                cellsDeltaMv = ((maxV - minV) * 1000f).toInt(),
+                cellsDeltaMv = displayedCellSpreadMv(minV, maxV),
                 isCharging = BmsReadings.current(initialData)?.let { it > 0.05f } ?: false,
                 connection = bmsRepository.connectionState.value,
             )
@@ -137,7 +145,7 @@ class DefaultDashboardComponent(
                             vehicle = vehicle,
                             cellsMinV = minV,
                             cellsMaxV = maxV,
-                            cellsDeltaMv = ((maxV - minV) * 1000f).toInt(),
+                            cellsDeltaMv = displayedCellSpreadMv(minV, maxV),
                             isCharging = BmsReadings.current(data)?.let { it > 0.05f } ?: false
                         )
                     }
@@ -233,11 +241,16 @@ class DefaultDashboardComponent(
     override fun onPillClicked() { _state.update { it.copy(sheetOpen = !it.sheetOpen) } }
     override fun onSheetDismiss() { _state.update { it.copy(sheetOpen = false) } }
 
+    private var switchJob: Job? = null
+
     override fun onSwitchVehicle(v: Vehicle) {
-        scope.launch {
-            _state.update { it.copy(sheetOpen = false) }
+        if (switchJob?.isActive == true) return
+        _state.update { it.copy(sheetOpen = false) }
+        switchJob = scope.launch {
             bmsRepository.disconnect()
-            bmsRepository.connect(v)
+            // The common connection page owns the dial, failure, immediate retry and cancellation.
+            if (onSwitchRequested != null) onSwitchRequested.invoke(v.id)
+            else if (bmsRepository.connect(v).isFailure) onDisconnectRequested()
         }
     }
 

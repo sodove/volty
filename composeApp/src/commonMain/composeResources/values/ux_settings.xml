@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_search_dashboard">Dashboard style, fault and alert display duration</string>
+    <string name="settings_search_units">Metric and imperial units, speed and distance</string>
+    <string name="settings_search_connection">Bluetooth scan timeout and auto-connect countdown</string>
+    <string name="settings_search_alerts">Alarm sound, volume and music playback</string>
+    <string name="settings_search_voice">Listening volume, audio output and music ducking</string>
+    <string name="settings_search_microphone">Phone or headset, gain, noise suppression and speech gate</string>
+    <string name="settings_search_maps">Offline navigation, regions and map downloads</string>
+    <string name="settings_search_theme">Light, dark, system theme and dynamic color</string>
+    <string name="settings_search_credits">Credits, open source and licenses</string>
+    <string name="settings_search_developer">Debug, diagnostics, logs and database export</string>
+    <string name="settings_alerts_global_title">Global alarm sound</string>
+    <string name="settings_alerts_global_hint">Applies immediately to all vehicles, even if you leave without saving.</string>
+    <string name="settings_alerts_vehicle_title">Vehicle alert rules</string>
+    <string name="settings_alerts_vehicle_hint">Battery limits, notifications and thresholds apply to this vehicle after you tap Save.</string>
+</resources>

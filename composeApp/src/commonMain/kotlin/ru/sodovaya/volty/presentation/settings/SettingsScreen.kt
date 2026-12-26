@@ -8,6 +8,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +57,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +70,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -259,6 +268,20 @@ import volty.composeapp.generated.resources.alerts_sound_kind_navigation
 import volty.composeapp.generated.resources.alerts_sound_kind_alarm
 import volty.composeapp.generated.resources.alerts_gain
 import volty.composeapp.generated.resources.alerts_gain_value
+import org.jetbrains.compose.resources.StringResource
+import volty.composeapp.generated.resources.settings_search_hint
+import volty.composeapp.generated.resources.settings_search_clear
+import volty.composeapp.generated.resources.settings_search_empty
+import volty.composeapp.generated.resources.settings_search_dashboard
+import volty.composeapp.generated.resources.settings_search_units
+import volty.composeapp.generated.resources.settings_search_connection
+import volty.composeapp.generated.resources.settings_search_alerts
+import volty.composeapp.generated.resources.settings_search_voice
+import volty.composeapp.generated.resources.settings_search_microphone
+import volty.composeapp.generated.resources.settings_search_maps
+import volty.composeapp.generated.resources.settings_search_theme
+import volty.composeapp.generated.resources.settings_search_credits
+import volty.composeapp.generated.resources.settings_search_developer
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Bluetooth
@@ -302,6 +325,7 @@ fun SettingsScreen(component: SettingsComponent) {
     var pendingOfflineDelete by remember { mutableStateOf<OfflineRegionPackageState?>(null) }
     var offlineRegionQuery by remember { mutableStateOf("") }
     var expandedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
     val expanded = SettingsInlineSection.entries.firstOrNull { it.name == expandedName }
     val hubScroll = rememberScrollState()
 
@@ -358,6 +382,12 @@ fun SettingsScreen(component: SettingsComponent) {
                             component = component,
                             expanded = expanded,
                             onToggle = { expandedName = toggleExpanded(expanded, it)?.name },
+                            query = settingsQuery,
+                            onQueryChange = { settingsQuery = it },
+                            onSearchSection = {
+                                expandedName = it.name
+                                settingsQuery = ""
+                            },
                         )
                         SettingsPage.ALERT_SOUND -> AlertSoundPage(state, component)
                         SettingsPage.VOICE -> VoicePage(state, component)
@@ -419,45 +449,92 @@ private fun settingsPageTitle(page: SettingsPage): String = stringResource(
 // The hub
 // ---------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsHub(
     state: SettingsComponent.State,
     component: SettingsComponent,
     expanded: SettingsInlineSection?,
     onToggle: (SettingsInlineSection) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearchSection: (SettingsInlineSection) -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sectionAnchors = remember {
+        SettingsInlineSection.entries.associateWith { BringIntoViewRequester() }
+    }
+    var pendingSection by remember { mutableStateOf<SettingsInlineSection?>(null) }
+    LaunchedEffect(pendingSection, query) {
+        val section = pendingSection ?: return@LaunchedEffect
+        if (query.isBlank()) {
+            // Wait until the hub has replaced the search results and attached its anchors.
+            withFrameNanos { }
+            sectionAnchors.getValue(section).bringIntoView()
+            pendingSection = null
+        }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text(stringResource(Res.string.settings_search_hint)) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = if (query.isNotEmpty()) {
+            { IconButton(onClick = { onQueryChange("") }) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.settings_search_clear))
+            } }
+        } else null,
+    )
+    if (query.isNotBlank()) {
+        SettingsSearchResults(query, state, component) { section ->
+            focusManager.clearFocus()
+            keyboard?.hide()
+            pendingSection = section
+            onSearchSection(section)
+        }
+        return
+    }
     SettingsGroup(stringResource(Res.string.settings_group_drive)) {
-        SettingsExpandableRow(
-            icon = Icons.Filled.Speed,
-            tint = SettingsTint.DRIVE,
-            title = stringResource(Res.string.settings_page_dashboard),
-            summary = dashboardStyleLabel(state.defaultDashboardStyle),
-            expanded = expanded == SettingsInlineSection.DASHBOARD,
-            onToggle = { onToggle(SettingsInlineSection.DASHBOARD) },
-        ) {
-            DashboardControls(state, component)
+        SettingsSectionAnchor(sectionAnchors.getValue(SettingsInlineSection.DASHBOARD)) {
+            SettingsExpandableRow(
+                icon = Icons.Filled.Speed,
+                tint = SettingsTint.DRIVE,
+                title = stringResource(Res.string.settings_page_dashboard),
+                summary = dashboardStyleLabel(state.defaultDashboardStyle),
+                expanded = expanded == SettingsInlineSection.DASHBOARD,
+                onToggle = { onToggle(SettingsInlineSection.DASHBOARD) },
+            ) {
+                DashboardControls(state, component)
+            }
         }
         SettingsRowDivider()
-        SettingsExpandableRow(
-            icon = Icons.Filled.Straighten,
-            tint = SettingsTint.DRIVE,
-            title = stringResource(Res.string.settings_page_units),
-            summary = unitSystemLabel(state.unitSystem),
-            expanded = expanded == SettingsInlineSection.UNITS,
-            onToggle = { onToggle(SettingsInlineSection.UNITS) },
-        ) {
-            UnitsControls(state, component)
+        SettingsSectionAnchor(sectionAnchors.getValue(SettingsInlineSection.UNITS)) {
+            SettingsExpandableRow(
+                icon = Icons.Filled.Straighten,
+                tint = SettingsTint.DRIVE,
+                title = stringResource(Res.string.settings_page_units),
+                summary = unitSystemLabel(state.unitSystem),
+                expanded = expanded == SettingsInlineSection.UNITS,
+                onToggle = { onToggle(SettingsInlineSection.UNITS) },
+            ) {
+                UnitsControls(state, component)
+            }
         }
         SettingsRowDivider()
-        SettingsExpandableRow(
-            icon = Icons.Filled.Bluetooth,
-            tint = SettingsTint.DRIVE,
-            title = stringResource(Res.string.settings_page_connection),
-            summary = stringResource(Res.string.settings_summary_connection, state.scanTimeoutSec, state.autoConnectCountdownSec),
-            expanded = expanded == SettingsInlineSection.CONNECTION,
-            onToggle = { onToggle(SettingsInlineSection.CONNECTION) },
-        ) {
-            ConnectionControls(state, component)
+        SettingsSectionAnchor(sectionAnchors.getValue(SettingsInlineSection.CONNECTION)) {
+            SettingsExpandableRow(
+                icon = Icons.Filled.Bluetooth,
+                tint = SettingsTint.DRIVE,
+                title = stringResource(Res.string.settings_page_connection),
+                summary = stringResource(Res.string.settings_summary_connection, state.scanTimeoutSec, state.autoConnectCountdownSec),
+                expanded = expanded == SettingsInlineSection.CONNECTION,
+                onToggle = { onToggle(SettingsInlineSection.CONNECTION) },
+            ) {
+                ConnectionControls(state, component)
+            }
         }
     }
     SettingsGroup(stringResource(Res.string.settings_group_sound)) {
@@ -504,15 +581,17 @@ private fun SettingsHub(
             onClick = { component.onOpenPage(SettingsPage.OFFLINE_MAPS) },
         )
         SettingsRowDivider()
-        SettingsExpandableRow(
-            icon = Icons.Filled.Palette,
-            tint = SettingsTint.MAPS,
-            title = stringResource(Res.string.settings_page_theme),
-            summary = themeSummaryText(state),
-            expanded = expanded == SettingsInlineSection.THEME,
-            onToggle = { onToggle(SettingsInlineSection.THEME) },
-        ) {
-            ThemeControls(state, component)
+        SettingsSectionAnchor(sectionAnchors.getValue(SettingsInlineSection.THEME)) {
+            SettingsExpandableRow(
+                icon = Icons.Filled.Palette,
+                tint = SettingsTint.MAPS,
+                title = stringResource(Res.string.settings_page_theme),
+                summary = themeSummaryText(state),
+                expanded = expanded == SettingsInlineSection.THEME,
+                onToggle = { onToggle(SettingsInlineSection.THEME) },
+            ) {
+                ThemeControls(state, component)
+            }
         }
         SettingsRowDivider()
         SettingsNavRow(
@@ -540,6 +619,81 @@ private fun SettingsHub(
             summary = stringResource(Res.string.settings_summary_developer),
             onClick = { component.onOpenPage(SettingsPage.DEVELOPER) },
         )
+    }
+}
+
+/** Anchor the header so an expanded section taller than the viewport still starts in view. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SettingsSectionAnchor(requester: BringIntoViewRequester, content: @Composable () -> Unit) {
+    Box {
+        content()
+        Spacer(Modifier.height(1.dp).bringIntoViewRequester(requester))
+    }
+}
+
+private data class SettingsSearchItem(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val tint: SettingsTint,
+    val page: SettingsPage?,
+    val section: SettingsInlineSection?,
+)
+
+@Composable
+private fun searchItem(
+    title: StringResource,
+    description: StringResource,
+    icon: ImageVector,
+    tint: SettingsTint,
+    page: SettingsPage? = null,
+    section: SettingsInlineSection? = null,
+) = SettingsSearchItem(stringResource(title), stringResource(description), icon, tint, page, section)
+
+@Composable
+private fun SettingsSearchResults(
+    query: String,
+    state: SettingsComponent.State,
+    component: SettingsComponent,
+    onSection: (SettingsInlineSection) -> Unit,
+) {
+    val items = listOf(
+        searchItem(Res.string.settings_page_dashboard, Res.string.settings_search_dashboard, Icons.Filled.Speed, SettingsTint.DRIVE, section = SettingsInlineSection.DASHBOARD),
+        searchItem(Res.string.settings_page_units, Res.string.settings_search_units, Icons.Filled.Straighten, SettingsTint.DRIVE, section = SettingsInlineSection.UNITS),
+        searchItem(Res.string.settings_page_connection, Res.string.settings_search_connection, Icons.Filled.Bluetooth, SettingsTint.DRIVE, section = SettingsInlineSection.CONNECTION),
+        searchItem(Res.string.settings_page_alerts, Res.string.settings_search_alerts, Icons.Filled.NotificationsActive, SettingsTint.SOUND, page = SettingsPage.ALERT_SOUND),
+        searchItem(Res.string.settings_page_voice, Res.string.settings_search_voice, Icons.Filled.Headphones, SettingsTint.SOUND, page = SettingsPage.VOICE),
+        searchItem(Res.string.settings_page_microphone, Res.string.settings_search_microphone, Icons.Filled.Mic, SettingsTint.SOUND, page = SettingsPage.MICROPHONE),
+        searchItem(Res.string.settings_page_offline_maps, Res.string.settings_search_maps, Icons.Filled.Map, SettingsTint.MAPS, page = SettingsPage.OFFLINE_MAPS),
+        searchItem(Res.string.settings_page_theme, Res.string.settings_search_theme, Icons.Filled.Palette, SettingsTint.MAPS, section = SettingsInlineSection.THEME),
+        searchItem(Res.string.settings_page_credits, Res.string.settings_search_credits, Icons.Filled.FavoriteBorder, SettingsTint.MAPS, page = SettingsPage.CREDITS),
+        searchItem(Res.string.settings_page_developer, Res.string.settings_search_developer, Icons.Filled.Code, SettingsTint.NEUTRAL, page = SettingsPage.DEVELOPER),
+    )
+    val matches = items.filter { settingsSearchMatches(query, listOf(it.title, it.description)) }
+    val vehicles = state.vehicles.filter { settingsSearchMatches(query, listOf(it.name)) }
+    val addBattery = settingsSearchMatches(query, listOf(stringResource(Res.string.settings_add_new_battery)))
+    if (matches.isEmpty() && vehicles.isEmpty() && !addBattery) {
+        Text(stringResource(Res.string.settings_search_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    SettingsGroup(null) {
+        matches.forEach { item ->
+            SettingsNavRow(item.icon, item.tint, item.title, item.description, onClick = {
+                item.page?.let(component::onOpenPage)
+                item.section?.let(onSection)
+            })
+            SettingsRowDivider()
+        }
+        vehicles.forEach { vehicle ->
+            VehicleRow(vehicle, onEdit = { component.onEditVehicle(vehicle.id) })
+            SettingsRowDivider()
+        }
+        if (addBattery) {
+            TextButton(onClick = component::onAddBattery, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.settings_add_new_battery))
+            }
+        }
     }
 }
 

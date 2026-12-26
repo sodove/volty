@@ -47,6 +47,9 @@ class VoltyApplication : Application() {
         koin.get<ru.sodovaya.volty.data.radio.RadioRuntime>().attach()
         val alertEngine = koin.get<AlertEngine>()
         koin.get<OfflineMapPackManager>()
+        koin.get<ru.sodovaya.volty.data.prefs.VehicleMemoryStore>().start(appScope,
+            koin.get<ru.sodovaya.volty.domain.repository.VehicleRepository>().vehicles)
+        koin.get<ru.sodovaya.volty.presentation.ride.RideTraceStore>().start(appScope, koin.get())
         alertEngine.start(appScope)
         // A crash mid-recording leaves a hidden IS_PENDING row; no recording of this process can be active yet.
         appScope.launch(Dispatchers.IO) { ru.sodovaya.volty.video.PendingVideoSweeper.run(applicationContext) }

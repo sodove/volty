@@ -83,7 +83,8 @@ class DefaultHistoryComponent(componentContext: ComponentContext, parentScope: C
     /** Chart speed and power when a ride opens with nothing chosen, instead of an empty chart panel. */
     private val defaultMetrics: Boolean = false,
     /** Where the whole-ride totals compute (final review I1); the preview's dispatcher by default. */
-    totalsDispatcher: CoroutineDispatcher = previewDispatcher) : HistoryComponent {
+    totalsDispatcher: CoroutineDispatcher = previewDispatcher,
+    initialTime: Long? = null) : HistoryComponent {
     private val lifetime = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + lifetime)
     private val catalog = HistoryCatalogComponent(componentContext, scope, repository)
@@ -175,7 +176,8 @@ class DefaultHistoryComponent(componentContext: ComponentContext, parentScope: C
     private var handledDeletion: HistoryRideDeletionResult? = null
     // Declared before init: the catalog collector below runs during construction.
     private var autoOpened = false
-    private val openedOnRide = initialRideId != null
+    private val entryRideId = initialRideId
+    private var eventTime = initialTime
     private var defaultsAppliedTo: Any? = null
     private var pendingRestoration = componentContext.stateKeeper.consume("history-selection-v1", HistorySavedSelection.serializer())
     private val savedStateOwner = componentContext.stateKeeper
@@ -270,7 +272,7 @@ class DefaultHistoryComponent(componentContext: ComponentContext, parentScope: C
         savedStateOwner.register("history-selection-v1", HistorySavedSelection.serializer()) {
             pendingRestoration ?: HistorySavedSelection.capture(mutableState.value)
         }
-        pendingRestoration?.let { saved -> openSelection(saved.rideId, saved.favorite(), saved) }
+        pendingRestoration?.let { saved -> eventTime = null; openSelection(saved.rideId, saved.favorite(), saved) }
             ?: initialRideId?.let { openSelection(it, null) }
         componentContext.lifecycle.doOnDestroy { close() }
     }
@@ -288,6 +290,14 @@ class DefaultHistoryComponent(componentContext: ComponentContext, parentScope: C
         mutableState.value = current.copy(detail = next, mapMetricKey = current.mapMetricKey?.takeIf { it in next.selectedKeys }, route = if (needsRoute)
             HistoryRouteState(rideId = ride?.id, range = range, loading = true) else current.route)
         syncMediaFavorite()
+        if (range != null && !next.loading && next.error == null && eventTime != null) {
+            val at = checkNotNull(eventTime)
+            eventTime = null
+            if (ride?.id == entryRideId && at in range.startEpochMillis..range.endEpochMillis) {
+                detail.selectTime(at)
+                showCharts()
+            }
+        }
         // Once per selection, and never over a restored view or the rider's own choice.
         if (defaultMetrics && pendingRestoration == null && ride != null && !next.loading && next.error == null &&
             next.selectedKeys.isEmpty() && defaultsAppliedTo !== captured) {
@@ -503,7 +513,7 @@ class DefaultHistoryComponent(componentContext: ComponentContext, parentScope: C
             HistoryDestination.CATALOG -> onBack()
             // Opened on one ride from elsewhere (the vehicle card): back returns there, not to the
             // all-vehicle list the rider never asked for. Retraction: it used to stop on that list first.
-            HistoryDestination.RIDE -> if (openedOnRide) onBack() else clearSelection()
+            HistoryDestination.RIDE -> if (selectedRideId == entryRideId && entryRideId != null) onBack() else clearSelection()
         }
     }
 

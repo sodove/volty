@@ -26,6 +26,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import volty.composeapp.generated.resources.ux_missing_device
+import volty.composeapp.generated.resources.ux_missing_vehicle
+import volty.composeapp.generated.resources.ux_failed
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,7 +56,6 @@ import volty.composeapp.generated.resources.autoconnect_found
 import volty.composeapp.generated.resources.autoconnect_in_second
 import volty.composeapp.generated.resources.autoconnect_in_seconds
 import volty.composeapp.generated.resources.autoconnect_try_again
-import volty.composeapp.generated.resources.autoconnect_unknown_error
 import volty.composeapp.generated.resources.no_battery
 
 @Composable
@@ -62,6 +66,7 @@ fun AutoConnectScreen(component: AutoConnectComponent) {
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -97,7 +102,9 @@ fun AutoConnectScreen(component: AutoConnectComponent) {
             AutoConnectComponent.Phase.Connecting -> {
                 CircularProgressIndicator(modifier = Modifier.size(80.dp))
                 Spacer(Modifier.height(20.dp))
-                Text(stringResource(Res.string.autoconnect_connecting), fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(state.vehicle?.let { stringResource(Res.string.autoconnect_found, it.name) }
+                    ?: stringResource(Res.string.autoconnect_connecting),
+                    fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(20.dp))
                 TextButton(onClick = component::onCancel) { Text(stringResource(Res.string.autoconnect_cancel)) }
             }
@@ -113,7 +120,8 @@ fun AutoConnectScreen(component: AutoConnectComponent) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = state.failure ?: stringResource(Res.string.autoconnect_unknown_error),
+                    text = connectionFailureText(state.failure),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -123,6 +131,14 @@ fun AutoConnectScreen(component: AutoConnectComponent) {
             }
         }
     }
+}
+
+@Composable
+internal fun connectionFailureText(reason: String?): String = when (reason) {
+    "Device not found" -> stringResource(Res.string.ux_missing_device)
+    "Vehicle not found" -> stringResource(Res.string.ux_missing_vehicle)
+    null, "Connection failed" -> stringResource(Res.string.ux_failed)
+    else -> reason
 }
 
 @Composable

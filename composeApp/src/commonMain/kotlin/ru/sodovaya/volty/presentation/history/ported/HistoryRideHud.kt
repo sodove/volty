@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.ShowChart
@@ -64,6 +65,7 @@ internal fun HistoryRideHeader(
             title, layoutMode, onOpenList, Modifier.weight(1f),
             subtitle = subtitle, onClickLabel = stringResource(Res.string.history_open_rides),
         )
+        LightCircleButton(Icons.Default.List, stringResource(Res.string.history_open_rides), onClick = onOpenList)
         if (actions.isEmpty()) Spacer(Modifier.size(48.dp))
         else Box {
             LightCircleButton(Icons.Default.MoreVert, stringResource(Res.string.history_ride_actions)) { menuOpen = true }

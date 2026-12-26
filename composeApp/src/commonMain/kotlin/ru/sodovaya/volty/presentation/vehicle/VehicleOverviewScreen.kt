@@ -11,6 +11,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +46,12 @@ import ru.sodovaya.volty.presentation.map.LocalVoltyMapPalette
 import ru.sodovaya.volty.util.formatFixed
 import volty.composeapp.generated.resources.*
 
+private fun eventStamp(millis: Long): String {
+    val at = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    fun two(value: Int) = value.toString().padStart(2, '0')
+    return "${two(at.day)}.${two(at.month.ordinal + 1)}.${at.year} · ${two(at.hour)}:${two(at.minute)}:${two(at.second)}"
+}
+
 private val rideSubtitleKinds = listOf(
     HistoryTotalKind.DISTANCE_KM,
     HistoryTotalKind.DURATION_MILLIS,
@@ -54,8 +64,37 @@ private val rideSubtitleKinds = listOf(
 fun VehicleOverviewScreen(component: VehicleOverviewComponent) {
     val state by component.state.collectAsState()
     val now = remember { Clock.System.now().toEpochMilliseconds() }
-    val batteryGroups = remember(state.battery) { vehicleBatteryGroups(state.battery) }
-    val asOf = state.battery.maxOfOrNull { it.atEpochMillis } ?: state.lastRide?.ended?.epochMillis
+    val battery = newestBattery(state.battery, state.recent)
+    val batteryGroups = remember(battery) { vehicleBatteryGroups(battery) }
+    val asOf = battery.maxOfOrNull { it.atEpochMillis }
+    val connected = state.vehicle?.lastConnectedAt?.toEpochMilliseconds()
+    var journal by rememberSaveable { mutableStateOf(false) }
+    if (journal) {
+        ModalBottomSheet(onDismissRequest = { journal = false }) {
+            Text(stringResource(Res.string.ux_event_log), Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.titleLarge)
+            LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                if (state.events.isEmpty()) item {
+                    Text(stringResource(Res.string.ux_empty_log), Modifier.padding(20.dp))
+                }
+                items(state.events) { event ->
+                    val ride = state.rides.singleOrNull { it.includesEvent(event) }
+                    ListItem(
+                        overlineContent = { Text(eventStamp(event.atMillis)) },
+                        headlineContent = { Text(event.title) },
+                        supportingContent = { Text(event.text) },
+                        trailingContent = if (ride == null) null else ({
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(Res.string.ux_open_ride))
+                        }),
+                        modifier = if (ride == null) Modifier else Modifier.clickable {
+                            journal = false
+                            component.onEvent(ride.id, event.atMillis)
+                        },
+                    )
+                }
+            }
+        }
+    }
     // Keep the reveal state above the lazy item so settled content does not replay on scroll or back.
     var rideListRevealed by rememberSaveable { mutableStateOf(false) }
     val rideListReveal = remember { Animatable(if (rideListRevealed) 1f else 0f) }
@@ -78,7 +117,8 @@ fun VehicleOverviewScreen(component: VehicleOverviewComponent) {
                 title = {
                     Column {
                         Text(state.vehicle?.name ?: "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (asOf != null) stringResource(Res.string.vehicle_overview_offline_at, whenText(asOf, now))
+                        Text(if (connected != null) stringResource(Res.string.ux_connected_at, connectionTime(connected, now))
+                            else if (asOf != null) stringResource(Res.string.vehicle_overview_offline_at, whenText(asOf, now))
                             else stringResource(Res.string.vehicle_overview_offline),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -105,7 +145,13 @@ fun VehicleOverviewScreen(component: VehicleOverviewComponent) {
             if (state.error) item { Text(stringResource(Res.string.vehicle_overview_error), color = MaterialTheme.colorScheme.error) }
             item(key = "overview-summary") {
                 Column {
+                    if (asOf != null) SectionLabel(stringResource(Res.string.garage_last_data, connectionTime(asOf, now)))
                     BatterySection(batteryGroups, state.loading)
+                    TextButton(onClick = { journal = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(Res.string.ux_event_log))
+                        if (state.events.isNotEmpty()) Text(" · ${state.events.size}")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                    }
                     state.lastRide?.let { ride ->
                         LastRideCard(ride, state.lastTotals, state.lastRoute, state.loading, now) { component.onOpenRide(ride.id) }
                     }
@@ -173,7 +219,8 @@ private fun BatterySection(groups: List<List<VehicleBatterySnapshot>>, loading: 
             Column(Modifier.fillMaxWidth()) {
                 packs.forEach { group ->
                     key(group.first().sourceId) {
-                        BatteryCard(group, showLabel = packs.size > 1, modifier = Modifier.padding(bottom = 12.dp))
+                        BatteryCard(group, showLabel = packs.size > 1, modifier = Modifier.padding(bottom = 12.dp)
+                            .heightIn(min = if (loading && group.all { it.cells.isEmpty() }) 216.dp else 0.dp))
                     }
                 }
             }
@@ -184,7 +231,7 @@ private fun BatterySection(groups: List<List<VehicleBatterySnapshot>>, loading: 
 @Composable
 private fun BatteryLoadingCard(modifier: Modifier = Modifier) {
     ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.heightIn(min = 216.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             SocRing(null, size = 104.dp, stroke = 10.dp, caption = stringResource(Res.string.garage_soc))
             Text(stringResource(Res.string.vehicle_overview_loading_battery), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -235,7 +282,8 @@ private fun BatteryCard(group: List<VehicleBatterySnapshot>, showLabel: Boolean,
     val sharedReadings = snapshot.readings.filter { reading -> group.all { reading in it.readings } }
     ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (showLabel) Text(snapshot.label, fontWeight = FontWeight.SemiBold)
+            if (showLabel) Text("${snapshot.label} · ${eventStamp(snapshot.atEpochMillis).dropLast(3)}",
+                fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 SocRing(sharedCharge, size = 104.dp, stroke = 10.dp, caption = stringResource(Res.string.garage_soc))
                 val cells = sharedReadings.filter { it.metricId != "soc_percent" && it.metricId != "cell_delta_mv" }
@@ -248,7 +296,8 @@ private fun BatteryCard(group: List<VehicleBatterySnapshot>, showLabel: Boolean,
             }
             group.forEachIndexed { index, branch ->
                 if (group.size > 1) {
-                    Text(stringResource(Res.string.branch_label_n, index + 1), style = MaterialTheme.typography.labelSmall,
+                    Text(stringResource(Res.string.branch_label_n, index + 1) + " · " + eventStamp(branch.atEpochMillis).dropLast(3),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val specific = branch.readings.filterNot {
                         it in sharedReadings || it.metricId == "cell_delta_mv" ||
@@ -285,7 +334,12 @@ private fun RideRow(
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(whenText(ride.started.epochMillis, now), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            val started = ride.started.epochMillis
+            val date = ru.sodovaya.volty.presentation.picker.garageWhen(started, now)
+            val stamp = if (date is ru.sodovaya.volty.presentation.picker.GarageWhen.Today ||
+                date is ru.sodovaya.volty.presentation.picker.GarageWhen.Yesterday) whenText(started, now)
+                else eventStamp(started).dropLast(3)
+            Text(stamp, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             val parts = rideSubtitleKinds.mapNotNull { kind -> totals?.firstOrNull { it.kind == kind }?.text() }
             Text(
                 parts.joinToString(" · "),
